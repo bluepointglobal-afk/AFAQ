@@ -1,0 +1,318 @@
+Absolutely. Here’s a **no-nonsense, architecture-first** prompt you can paste straight into **Replit Agent 3**. It tells the agent exactly what to do, in what order, and how success will be verified—no cosmetics, no shortcuts.
+
+---
+
+## 📋 Prompt for Replit Agent 3 (AFAQ v2 — Full Architecture Recovery)
+
+**Objective:** Fix the Next.js + Supabase architecture so pages render reliably, API works end-to-end with RLS, and the app builds/runs cleanly in Replit. No quick hacks. Create a minimal test path we can trust before re-enabling complex modules.
+
+---
+
+### 0) Guardrails & Workflow
+
+* Do **not** delete code; create a new branch `afaq-arch-rescue`.
+* Back up the current `src/` and `pages/`/`app/` tree to `__backup__/YYYYMMDD-HHmm/`.
+* Make atomic commits per step with clear messages.
+* Never hardcode secrets. Only read from `.env.local`.
+
+---
+
+### 1) Normalize Router + Boot
+
+**Goals:** The app must have one canonical router and a guaranteed home page.
+
+1. Detect router:
+
+   * If `src/app/` exists with valid routes → **use App Router**.
+   * Else → **use Pages Router** at `src/pages/`.
+2. Ensure **exactly one** home page:
+
+   * App Router: `src/app/page.tsx`
+   * Pages Router: `src/pages/index.tsx`
+3. Add a visible banner text: “AFAQ v2 — Architecture OK”.
+4. Update `package.json`:
+
+   * `"dev": "next dev -p $PORT -H 0.0.0.0"`
+   * `"build": "next build"`
+   * `"start": "next start -p $PORT -H 0.0.0.0"`
+
+**Acceptance:**
+
+* Visiting `/` loads the banner page without 404.
+
+---
+
+### 2) Supabase Clients (Singleton, Proper Boundaries)
+
+Create **exactly two** clients:
+
+* `src/lib/supabaseClientBrowser.ts` (anon key, browser only)
+
+  * `createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY)`
+  * Persist session enabled.
+* `src/lib/supabaseClientAdmin.ts` (service role, **server-only**)
+
+  * `createClient(NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)`
+  * Add `/* @ts-expect-error server-only */` or place in server-only code paths.
+  * Never import this in client components.
+
+**Acceptance:**
+
+* No “Invalid hook call” errors.
+* No service role key imports in any client component.
+
+---
+
+### 3) Context Providers (Fix Hook Misuse)
+
+* Audit `src/contexts/*` (e.g., `org-context.tsx`) for client creation on every render or hooks misuse.
+* Ensure any Supabase instance inside providers is **memoized**:
+
+  ```ts
+  const supabase = useMemo(() => supabaseClientBrowser(), []);
+  ```
+* Remove Supabase instances from `useEffect` dependency arrays.
+
+**Acceptance:**
+
+* No hook/rerender loop errors in browser console.
+
+---
+
+### 4) Minimal E2E Test Path
+
+Create a **minimal**, RLS-safe vertical slice to test DB:
+
+* **Test Page**:
+
+  * App Router: `src/app/test-db/page.tsx`
+  * Pages Router: `src/pages/test-db.tsx`
+  * Shows a button “Create Test Project”.
+  * On click: gets `user.id` from Supabase auth, POSTs to `/api/projects/create`.
+* **API Route** (server-only, uses service role):
+
+  * App Router: `src/app/api/projects/create/route.ts`
+  * Pages Router: `src/pages/api/projects/create.ts`
+  * Logic:
+
+    1. Validate `userId` in body.
+    2. Lookup `profiles.user_id = userId` → get `company_id`.
+    3. Insert into `projects` (company_id, name, fiscal_year, framework_code, status='draft').
+    4. `return { ok: true, project }` or an error.
+
+**Acceptance:**
+
+* Authenticated user opens `/test-db` → click button → receives `{ ok: true, project: { … } }`.
+
+---
+
+### 5) TypeScript & Config Hardening
+
+* `tsconfig.json`:
+
+  * `"jsx": "preserve"`, `"moduleResolution": "bundler"`, `"strict": true`
+  * Path alias: `"@/*": ["./src/*"]`
+* `next.config.js`:
+
+  * Add:
+
+    ```js
+    experimental: { serverComponentsExternalPackages: ['pdf-parse'] },
+    images: { remotePatterns: [] },
+    ```
+  * Dev warning fix (Next 15 change): add
+
+    ```js
+    allowedDevOrigins: ['https://*.replit.dev', 'https://*.replit.app']
+    ```
+
+    if supported by current Next; otherwise ignore.
+* Ensure imports use `@/` consistently.
+
+**Acceptance:**
+
+* `npm run build` completes without type or route errors.
+
+---
+
+### 6) Env & Secrets
+
+Verify presence (do **not** hardcode):
+
+* `NEXT_PUBLIC_SUPABASE_URL`
+* `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+* `SUPABASE_SERVICE_ROLE_KEY`
+
+**Acceptance:**
+
+* Server logs show no “env undefined” for these vars.
+* Admin client only used server-side.
+
+---
+
+### 7) DB Contract (Document + Migrations Folder)
+
+* Create `docs/DB_SETUP.md` with SQL we run in Supabase once (you don’t execute it from code):
+
+  * Ensure tables: `companies`, `profiles`, `projects`
+  * Enable RLS on all three, with policies for authenticated users to only access their company’s records.
+  * Add columns used by code: `projects.fiscal_year`, `projects.framework_code`, `projects.status`.
+  * Add pg_notify calls:
+
+    ```sql
+    select pg_notify('pgrst','reload schema');
+    select pg_notify('pgrst','reload config');
+    ```
+* Create a `supabase/migrations/000-init.sql` file mirroring the above (source of truth).
+
+**Acceptance:**
+
+* After running SQL manually in Supabase → `/test-db` insert works first try; no 406.
+
+---
+
+### 8) Lint & CI Script
+
+* Add `npm scripts`:
+
+  * `"lint": "next lint || true"`
+  * `"typecheck": "tsc -noEmit"`
+  * `"verify": "npm run typecheck && npm run build"`
+* Run `npm run verify` at the end.
+
+**Acceptance:**
+
+* `verify` passes. Logs are clean.
+
+---
+
+### 9) Deliverables & Proof
+
+* Comment a summary with:
+
+  * Which router is canonical (App or Pages).
+  * File paths created/edited.
+  * Verification output from `/test-db` call.
+  * Any remaining TODOs (e.g., migrating the rest of the dashboard routes to the canonical router).
+
+**Hard Stop (Do NOT mark complete) unless ALL are true:**
+
+* `/` loads banner page.
+* `/test-db` inserts and returns `{ ok: true }`.
+* `npm run verify` succeeds.
+* No “Invalid hook call” and no service-role key imported in client code.
+
+---
+
+### Reference Snippets (use these exact shapes)
+
+**`src/lib/supabaseClientBrowser.ts`**
+
+```ts
+import { createClient } from '@supabase/supabase-js';
+
+export function supabaseClientBrowser() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: true, autoRefreshToken: true }, db: { schema: 'public' } }
+  );
+}
+```
+
+**`src/lib/supabaseClientAdmin.ts` (server only)**
+
+```ts
+import { createClient } from '@supabase/supabase-js';
+
+// server-only: do not import into client components
+export const supabaseClientAdmin = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  { auth: { persistSession: false }, db: { schema: 'public' } }
+);
+```
+
+**API route (Pages Router variant) `src/pages/api/projects/create.ts`**
+
+```ts
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { supabaseClientAdmin } from '@/lib/supabaseClientAdmin';
+
+async function getCompanyIdForUser(userId: string) {
+  const { data, error } = await supabaseClientAdmin
+    .from('profiles')
+    .select('company_id')
+    .eq('user_id', userId)
+    .single();
+  if (error) return { companyId: null, error };
+  return { companyId: data?.company_id ?? null, error: null };
+}
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+
+  try {
+    const { userId, name, fiscalYear, frameworkCode } = (req.body || {}) as any;
+    if (!userId) return res.status(400).json({ error: 'Missing userId' });
+
+    const { companyId, error: profErr } = await getCompanyIdForUser(userId);
+    if (profErr) return res.status(400).json({ error: `Profile lookup failed: ${profErr.message}` });
+    if (!companyId) return res.status(403).json({ error: 'Profile/Company not found' });
+
+    const { data, error } = await supabaseClientAdmin
+      .from('projects')
+      .insert({
+        company_id: companyId,
+        name: name ?? 'FY2025 Report',
+        fiscal_year: fiscalYear ?? 2025,
+        framework_code: frameworkCode ?? 'ISSB-S1',
+        status: 'draft',
+      })
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.status(200).json({ ok: true, project: data });
+  } catch (e: any) {
+    return res.status(500).json({ error: e?.message ?? 'unknown' });
+  }
+}
+```
+
+**Test page (Pages Router variant) `src/pages/test-db.tsx`**
+
+```tsx
+import { useState } from 'react';
+import { supabaseClientBrowser } from '@/lib/supabaseClientBrowser';
+
+export default function TestDBPage() {
+  const [result, setResult] = useState<any>(null);
+  const sb = supabaseClientBrowser();
+  async function handleCreate() {
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user?.id) { setResult({ error: 'Not logged in' }); return; }
+    const res = await fetch('/api/projects/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: user.id, name: 'FY2025 Test Report', fiscalYear: 2025, frameworkCode: 'ISSB-S1' }),
+    });
+    setResult(await res.json());
+  }
+  return (
+    <main style={{ padding: 24 }}>
+      <h1>DB Connectivity Test</h1>
+      <button onClick={handleCreate} style={{ padding:'8px 12px', marginTop:12 }}>Create Test Project</button>
+      <pre style={{ marginTop:12, fontSize:12, whiteSpace:'pre-wrap' }}>{JSON.stringify(result, null, 2)}</pre>
+    </main>
+  );
+}
+```
+
+---
+
+**Run this plan exactly. Report back with acceptance proof and a list of any non-trivial deviations.**
+
+---
+
+Paste the prompt above into Agent 3. If anything stalls, send me the agent’s last log lines and I’ll give you the exact next command.

@@ -1,0 +1,226 @@
+NAME	DESCRIPTION	ROWS (ESTIMATED)	SIZE (ESTIMATED)	REALTIME ENABLED	
+ai_chat_history
+No description
+0	16 kB	
+7 columns
+
+assurance_evidence
+No description
+0	16 kB	
+13 columns
+
+assurance_packs
+No description
+0	24 kB	
+13 columns
+
+benchmarks
+No description
+0	32 kB	
+12 columns
+
+calculated_metrics
+No description
+0	40 kB	
+24 columns
+
+calculations
+No description
+0	40 kB	
+24 columns
+
+collected_data
+No description
+0	16 kB	
+9 columns
+
+companies
+No description
+0	40 kB	
+14 columns
+
+compliance_checks
+No description
+0	32 kB	
+15 columns
+
+compliance_gaps
+No description
+0	32 kB	
+11 columns
+
+compliance_status
+No description
+0	16 kB	
+8 columns
+
+compliance_tracking
+No description
+0	32 kB	
+14 columns
+
+csr_programs
+No description
+0	16 kB	
+16 columns
+
+data_points
+No description
+0	56 kB	
+27 columns
+
+entities
+No description
+0	24 kB	
+10 columns
+
+esg_targets
+No description
+0	24 kB	
+22 columns
+
+factors_registry
+No description
+8	32 kB	
+15 columns
+
+frameworks_mappings
+No description
+0	40 kB	
+7 columns
+
+frameworks_master
+No description
+7	80 kB	
+14 columns
+
+frameworks_requirements
+No description
+0	24 kB	
+14 columns
+
+gap_analysis
+No description
+0	16 kB	
+11 columns
+
+governance_bodies
+No description
+0	16 kB	
+17 columns
+
+governance_structure
+No description
+0	24 kB	
+17 columns
+
+industry_contexts
+No description
+0	16 kB	
+12 columns
+
+initiatives
+No description
+0	24 kB	
+17 columns
+
+insights
+No description
+0	16 kB	
+10 columns
+
+jurisdiction_profiles
+No description
+6	64 kB	
+15 columns
+
+jurisdiction_profiles_flexible
+No description
+-	-	
+15 columns
+
+material_topics
+No description
+0	24 kB	
+21 columns
+
+materiality_assessments
+No description
+0	24 kB	
+13 columns
+
+method_registry
+No description
+3	48 kB	
+14 columns
+
+peer_data
+No description
+0	8192 bytes	
+9 columns
+
+projects
+No description
+0	32 kB	
+9 columns
+
+raw_data
+No description
+0	16 kB	
+13 columns
+
+report_exports
+No description
+0	24 kB	
+9 columns
+
+report_sections
+No description
+0	24 kB	
+26 columns
+
+reports
+No description
+0	40 kB	
+20 columns
+
+reports_new
+No description
+0	40 kB	
+21 columns
+
+requirement_statuses
+No description
+0	40 kB	
+12 columns
+
+scenarios_registry
+No description
+0	16 kB	
+9 columns
+
+stakeholders
+No description
+0	16 kB	
+8 columns
+
+structured_metrics
+No description
+17	48 kB	
+12 columns
+
+targets
+No description
+0	40 kB	
+22 columns
+
+uploaded_files
+No description
+0	32 kB	
+17 columns
+
+user_profiles
+No description
+0	8192 bytes	
+8 columns
+

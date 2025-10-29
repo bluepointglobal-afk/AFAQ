@@ -1,0 +1,2005 @@
+🚀 AFAQ V2 - COMPLETE IMPLEMENTATION PROMPT
+For Replit Agent: Build all 22 modules + Narrative Intelligence on top of existing codebase
+
+⚠️ CRITICAL: PRESERVE EXISTING CODE
+DO NOT DELETE OR REBUILD:
+	•	✅ All framework intelligence code (frameworks_master, frameworks_requirements, frameworks_mappings)
+	•	✅ Auth system (Supabase Auth integration)
+	•	✅ Design system (Tailwind config, all UI components)
+	•	✅ Admin pages for frameworks (/app/admin/frameworks/*)
+	•	✅ Existing database tables and schemas
+	•	✅ PDF extraction for frameworks
+	•	✅ Groq AI integration
+THIS IS ADDITIVE DEVELOPMENT - Build on top, don't replace
+
+📋 TABLE OF CONTENTS
+Part 1: Database Schema (NEW TABLES ONLY)
+Part 2: API Layer (89 NEW ENDPOINTS)
+Part 3: Services Layer (12 MODULES)
+Part 4: UI Components (NEW PAGES)
+Part 5: Integration Layer (APIs)
+Part 6: Arabic Support
+Part 7: Testing
+
+PART 1: DATABASE SCHEMA
+🗄️ ADD THESE 18 NEW TABLES (Keep all existing 13 tables)
+TABLE 1: organizations (Alias existing companies table)
+-- Create view to maintain compatibility
+CREATE VIEW organizations AS 
+SELECT 
+  id,
+  name,
+  created_at,
+  updated_at
+FROM companies;
+
+-- Add missing columns to companies table
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS industry VARCHAR(100);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS country VARCHAR(3);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS company_type VARCHAR(50); -- 'Listed', 'Private', 'PE-backed'
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS company_size VARCHAR(50); -- 'SME', 'Medium', 'Large'
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS fiscal_year_end DATE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS primary_language VARCHAR(10) DEFAULT 'en';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS data_region VARCHAR(10) DEFAULT 'GLOBAL'; -- 'KSA', 'UAE', 'EU'
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS tier VARCHAR(50) DEFAULT 'core'; -- 'core', 'pro', 'enterprise'
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS features JSONB DEFAULT '[]'::jsonb;
+TABLE 2: entities
+CREATE TABLE entities (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  legal_entity_id VARCHAR(100),
+  country VARCHAR(3),
+  operational BOOLEAN DEFAULT true,
+  consolidation_method VARCHAR(50), -- 'Full', 'Equity', 'None'
+  parent_entity_id UUID REFERENCES entities(id),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_entities_org ON entities(org_id);
+CREATE INDEX idx_entities_parent ON entities(parent_entity_id);
+TABLE 3: users (Extend existing auth.users)
+-- Add profile table that extends Supabase auth.users
+CREATE TABLE user_profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+  full_name VARCHAR(255),
+  role VARCHAR(50) NOT NULL DEFAULT 'DataCollector', 
+  -- Roles: 'Owner', 'Admin', 'SustainabilityManager', 'DataCollector', 'Reviewer', 'Auditor'
+  entity_ids JSONB DEFAULT '[]'::jsonb, -- Array of entity UUIDs user has access to
+  locale VARCHAR(10) DEFAULT 'en',
+  last_login TIMESTAMP,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_user_profiles_org ON user_profiles(org_id);
+CREATE INDEX idx_user_profiles_role ON user_profiles(role);
+TABLE 4: uploaded_files
+CREATE TABLE uploaded_files (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  entity_id UUID REFERENCES entities(id),
+  filename VARCHAR(500) NOT NULL,
+  original_filename VARCHAR(500) NOT NULL,
+  mime_type VARCHAR(100),
+  size_bytes BIGINT,
+  storage_path TEXT NOT NULL, -- Supabase Storage path
+  content_hash VARCHAR(64), -- SHA-256
+  classification VARCHAR(100), -- 'EnergyBill', 'EmissionReport', 'HR_Data', 'Policy', 'Unknown'
+  
+  -- AI Extraction Status
+  extraction_status VARCHAR(50) DEFAULT 'pending', -- 'pending', 'processing', 'complete', 'failed'
+  extraction_confidence DECIMAL(3,2), -- 0.00 to 1.00
+  extraction_metadata JSONB,
+  extraction_error TEXT,
+  
+  uploaded_by UUID REFERENCES auth.users(id),
+  uploaded_at TIMESTAMP DEFAULT NOW(),
+  processed_at TIMESTAMP
+);
+
+CREATE INDEX idx_uploaded_files_org ON uploaded_files(org_id);
+CREATE INDEX idx_uploaded_files_entity ON uploaded_files(entity_id);
+CREATE INDEX idx_uploaded_files_status ON uploaded_files(extraction_status);
+CREATE INDEX idx_uploaded_files_classification ON uploaded_files(classification);
+TABLE 5: data_points
+CREATE TABLE data_points (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  entity_id UUID REFERENCES entities(id),
+  
+  -- Metric Information
+  metric_name VARCHAR(255) NOT NULL, -- Standardized: 'scope_1_emissions', 'employee_count', etc.
+  value DECIMAL(20,4),
+  unit VARCHAR(50), -- 'tCO2e', 'kWh', 'count', 'm3', etc.
+  
+  -- Period
+  period_type VARCHAR(50) DEFAULT 'calendar', -- 'calendar', 'fiscal'
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  period_label VARCHAR(50), -- 'FY2024', 'Q1 2024', etc.
+  
+  -- Source
+  source_type VARCHAR(50) NOT NULL, -- 'File', 'Manual', 'API', 'Calculated', 'Supplier'
+  source_file_id UUID REFERENCES uploaded_files(id),
+  source_locator JSONB, -- {"page": 3, "table": "emissions_summary", "cell": "B5"}
+  source_api VARCHAR(100), -- 'quickbooks', 'zoho_books', 'xero'
+  
+  -- Quality
+  extraction_method VARCHAR(50), -- 'AI', 'Manual', 'Formula', 'API'
+  confidence DECIMAL(3,2), -- 0.00 to 1.00
+  verified BOOLEAN DEFAULT false,
+  verified_by UUID REFERENCES auth.users(id),
+  verified_at TIMESTAMP,
+  validation_issues JSONB DEFAULT '[]'::jsonb,
+  
+  -- Evidence
+  evidence_file_ids JSONB DEFAULT '[]'::jsonb, -- Array of uploaded_files IDs
+  notes TEXT,
+  
+  -- Audit Trail
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_by UUID REFERENCES auth.users(id),
+  updated_at TIMESTAMP DEFAULT NOW(),
+  version INTEGER DEFAULT 1,
+  immutable BOOLEAN DEFAULT false, -- Locked after approval
+  
+  UNIQUE(org_id, entity_id, metric_name, period_start, period_end)
+);
+
+CREATE INDEX idx_data_points_org ON data_points(org_id);
+CREATE INDEX idx_data_points_entity ON data_points(entity_id);
+CREATE INDEX idx_data_points_metric ON data_points(metric_name);
+CREATE INDEX idx_data_points_period ON data_points(period_start, period_end);
+CREATE INDEX idx_data_points_verified ON data_points(verified);
+TABLE 6: calculations
+CREATE TABLE calculations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  entity_id UUID REFERENCES entities(id),
+  
+  -- Calculation Details
+  metric_name VARCHAR(255) NOT NULL,
+  method_id UUID, -- References method_registry (to be created)
+  method_version VARCHAR(50),
+  
+  -- Inputs
+  input_data_point_ids JSONB DEFAULT '[]'::jsonb, -- Array of data_point UUIDs
+  input_factor_ids JSONB DEFAULT '[]'::jsonb, -- Array of factor_registry IDs (use existing table)
+  parameters JSONB,
+  
+  -- Calculation Process
+  formula TEXT, -- Human-readable formula
+  intermediate_steps JSONB, -- Step-by-step breakdown
+  
+  -- Results
+  result DECIMAL(20,4),
+  unit VARCHAR(50),
+  uncertainty DECIMAL(5,2), -- ±% uncertainty
+  data_quality VARCHAR(50), -- 'High', 'Medium', 'Low'
+  completeness DECIMAL(3,2), -- 0.00 to 1.00
+  
+  -- Validation
+  validation_status VARCHAR(50), -- 'Pass', 'Warning', 'Fail'
+  validation_issues JSONB DEFAULT '[]'::jsonb,
+  
+  -- Audit Trail
+  calculated_at TIMESTAMP DEFAULT NOW(),
+  calculated_by UUID, -- NULL if system-calculated
+  supersedes UUID REFERENCES calculations(id), -- For recalculations
+  immutable BOOLEAN DEFAULT false,
+  checksum VARCHAR(64), -- SHA-256 of inputs+method+result
+  
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_calculations_org ON calculations(org_id);
+CREATE INDEX idx_calculations_entity ON calculations(entity_id);
+CREATE INDEX idx_calculations_metric ON calculations(metric_name);
+TABLE 7: method_registry
+CREATE TABLE method_registry (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(255) NOT NULL,
+  description TEXT,
+  formula TEXT NOT NULL,
+  input_parameters JSONB NOT NULL, -- [{"name": "fuel_consumption", "unit": "liters", "type": "numeric"}]
+  output_unit VARCHAR(50) NOT NULL,
+  applicable_framework_ids JSONB DEFAULT '[]'::jsonb,
+  version VARCHAR(50) NOT NULL,
+  source_uri TEXT,
+  checksum VARCHAR(64),
+  status VARCHAR(50) DEFAULT 'active', -- 'active', 'deprecated', 'superseded'
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_method_registry_name ON method_registry(name);
+CREATE INDEX idx_method_registry_status ON method_registry(status);
+TABLE 8: materiality_assessments
+CREATE TABLE materiality_assessments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  mode VARCHAR(50) NOT NULL, -- 'Financial', 'Impact', 'Double'
+  status VARCHAR(50) DEFAULT 'draft', -- 'draft', 'under_review', 'approved'
+  methodology TEXT,
+  approved_by UUID REFERENCES auth.users(id),
+  approved_at TIMESTAMP,
+  version INTEGER DEFAULT 1,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_materiality_assessments_org ON materiality_assessments(org_id);
+TABLE 9: material_topics
+CREATE TABLE material_topics (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  assessment_id UUID REFERENCES materiality_assessments(id) ON DELETE CASCADE NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  category VARCHAR(10) NOT NULL, -- 'E', 'S', 'G'
+  
+  -- Financial Materiality (ISSB)
+  financial_materiality_score INTEGER, -- 1-5
+  financial_impacts JSONB, -- {"risks": [...], "opportunities": [...]}
+  financial_rationale TEXT,
+  
+  -- Impact Materiality (GRI)
+  impact_materiality_score INTEGER, -- 1-5
+  affected_stakeholders JSONB, -- Array of stakeholder types
+  impact_description TEXT,
+  impact_rationale TEXT,
+  
+  -- Determination
+  is_material BOOLEAN DEFAULT false,
+  priority VARCHAR(50), -- 'Critical', 'High', 'Medium', 'Low'
+  
+  -- Context
+  peer_coverage DECIMAL(5,2), -- % of peers reporting on this
+  regulatory_requirement BOOLEAN DEFAULT false,
+  stakeholder_mentions INTEGER DEFAULT 0,
+  related_framework_ids JSONB DEFAULT '[]'::jsonb,
+  related_requirement_ids JSONB DEFAULT '[]'::jsonb,
+  disclosure_commitment TEXT,
+  
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_material_topics_assessment ON material_topics(assessment_id);
+CREATE INDEX idx_material_topics_material ON material_topics(is_material);
+TABLE 10: stakeholders
+CREATE TABLE stakeholders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  assessment_id UUID REFERENCES materiality_assessments(id) ON DELETE CASCADE NOT NULL,
+  category VARCHAR(100) NOT NULL, -- 'Investors', 'Employees', 'Customers', 'Communities', 'Regulators'
+  subcategory VARCHAR(100),
+  engagement_method VARCHAR(100), -- 'Survey', 'Interview', 'Workshop', 'Secondary'
+  sample_size INTEGER,
+  weight DECIMAL(3,2), -- Importance weight 0.00-1.00
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_stakeholders_assessment ON stakeholders(assessment_id);
+TABLE 11: compliance_tracking
+CREATE TABLE compliance_tracking (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  entity_id UUID REFERENCES entities(id),
+  framework_id UUID REFERENCES frameworks_master(id) NOT NULL,
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  
+  -- Progress Metrics
+  overall_progress DECIMAL(5,2) DEFAULT 0, -- 0.00 to 100.00
+  mandatory_complete DECIMAL(5,2) DEFAULT 0,
+  voluntary_complete DECIMAL(5,2) DEFAULT 0,
+  regulator_ready BOOLEAN DEFAULT false,
+  
+  -- Deadlines
+  next_deadline DATE,
+  
+  -- Status
+  status VARCHAR(50) DEFAULT 'on_track', -- 'on_track', 'at_risk', 'overdue'
+  
+  last_updated TIMESTAMP DEFAULT NOW(),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_compliance_tracking_org ON compliance_tracking(org_id);
+CREATE INDEX idx_compliance_tracking_framework ON compliance_tracking(framework_id);
+CREATE UNIQUE INDEX idx_compliance_tracking_unique ON compliance_tracking(org_id, framework_id, period_start, period_end);
+TABLE 12: requirement_statuses
+CREATE TABLE requirement_statuses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  compliance_tracking_id UUID REFERENCES compliance_tracking(id) ON DELETE CASCADE NOT NULL,
+  requirement_id UUID REFERENCES frameworks_requirements(id) NOT NULL,
+  
+  -- Status
+  status VARCHAR(50) DEFAULT 'not_started', -- 'not_started', 'in_progress', 'complete', 'blocked'
+  data_coverage DECIMAL(5,2) DEFAULT 0, -- % of required data available
+  missing_data JSONB DEFAULT '[]'::jsonb,
+  evidence_coverage DECIMAL(5,2) DEFAULT 0,
+  missing_evidence JSONB DEFAULT '[]'::jsonb,
+  
+  -- Assignment
+  assigned_to UUID REFERENCES auth.users(id),
+  due_date DATE,
+  
+  updated_at TIMESTAMP DEFAULT NOW(),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_requirement_statuses_tracking ON requirement_statuses(compliance_tracking_id);
+CREATE INDEX idx_requirement_statuses_requirement ON requirement_statuses(requirement_id);
+CREATE INDEX idx_requirement_statuses_assigned ON requirement_statuses(assigned_to);
+TABLE 13: compliance_gaps
+CREATE TABLE compliance_gaps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  compliance_tracking_id UUID REFERENCES compliance_tracking(id) ON DELETE CASCADE NOT NULL,
+  requirement_id UUID REFERENCES frameworks_requirements(id),
+  
+  type VARCHAR(50) NOT NULL, -- 'MissingData', 'MissingEvidence', 'CalculationError', 'PolicyRequired'
+  severity VARCHAR(50) NOT NULL, -- 'Blocker', 'Warning', 'Info'
+  description TEXT NOT NULL,
+  suggested_action TEXT,
+  
+  assigned_to UUID REFERENCES auth.users(id),
+  resolved BOOLEAN DEFAULT false,
+  resolved_at TIMESTAMP,
+  
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_compliance_gaps_tracking ON compliance_gaps(compliance_tracking_id);
+CREATE INDEX idx_compliance_gaps_resolved ON compliance_gaps(resolved);
+TABLE 14: reports
+CREATE TABLE reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  entity_ids JSONB NOT NULL, -- Array of entity UUIDs (consolidation scope)
+  framework_id UUID REFERENCES frameworks_master(id) NOT NULL,
+  
+  -- Period
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  
+  -- Configuration
+  language VARCHAR(10) NOT NULL DEFAULT 'en', -- 'en', 'ar', 'both'
+  tone VARCHAR(50) DEFAULT 'neutral', -- 'big4', 'neutral', 'accessible', 'auditor'
+  report_style VARCHAR(50) DEFAULT 'modern', -- 'modern', 'classic', 'minimalist'
+  
+  -- Status
+  status VARCHAR(50) DEFAULT 'draft', -- 'draft', 'under_review', 'approved', 'published'
+  version INTEGER DEFAULT 1,
+  
+  -- Relationships
+  materiality_assessment_id UUID REFERENCES materiality_assessments(id),
+  compliance_tracking_id UUID REFERENCES compliance_tracking(id),
+  
+  -- Approval
+  reviewed_by JSONB DEFAULT '[]'::jsonb, -- Array of user IDs
+  approved_by UUID REFERENCES auth.users(id),
+  approved_at TIMESTAMP,
+  immutable BOOLEAN DEFAULT false,
+  
+  -- Metadata
+  generated_at TIMESTAMP,
+  generated_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_reports_org ON reports(org_id);
+CREATE INDEX idx_reports_framework ON reports(framework_id);
+CREATE INDEX idx_reports_status ON reports(status);
+TABLE 15: report_sections
+CREATE TABLE report_sections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID REFERENCES reports(id) ON DELETE CASCADE NOT NULL,
+  requirement_id UUID REFERENCES frameworks_requirements(id), -- Maps to framework requirement
+  
+  -- Section Details
+  title VARCHAR(500) NOT NULL,
+  order_index INTEGER NOT NULL,
+  content_type VARCHAR(50), -- 'narrative', 'table', 'chart', 'policy', 'footnote'
+  
+  -- Content
+  text TEXT, -- Rich text / HTML / Markdown
+  ai_generated BOOLEAN DEFAULT false,
+  original_ai_content TEXT, -- Preserve original for comparison
+  
+  -- Data References
+  citations JSONB, -- {"data_point_ids": [...], "calculation_ids": [...]}
+  table_data JSONB,
+  chart_config JSONB,
+  data_point_ids JSONB DEFAULT '[]'::jsonb,
+  calculation_ids JSONB DEFAULT '[]'::jsonb,
+  
+  -- Editorial
+  user_edited BOOLEAN DEFAULT false,
+  edit_history JSONB DEFAULT '[]'::jsonb,
+  embedded_visuals JSONB DEFAULT '[]'::jsonb, -- Images, charts, case studies
+  inline_citations JSONB DEFAULT '[]'::jsonb,
+  custom_formatting JSONB,
+  marked_as_favorite BOOLEAN DEFAULT false,
+  reuse_count INTEGER DEFAULT 0,
+  tags JSONB DEFAULT '[]'::jsonb,
+  
+  -- Comments (collaboration)
+  comment_thread_id UUID,
+  
+  -- Approval
+  approved BOOLEAN DEFAULT false,
+  locked BOOLEAN DEFAULT false,
+  
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_report_sections_report ON report_sections(report_id);
+CREATE INDEX idx_report_sections_requirement ON report_sections(requirement_id);
+CREATE INDEX idx_report_sections_favorite ON report_sections(marked_as_favorite);
+TABLE 16: report_exports
+CREATE TABLE report_exports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID REFERENCES reports(id) ON DELETE CASCADE NOT NULL,
+  format VARCHAR(50) NOT NULL, -- 'pdf', 'docx', 'html', 'excel', 'xbrl'
+  template VARCHAR(100), -- Which template used
+  storage_path TEXT NOT NULL,
+  file_hash VARCHAR(64), -- SHA-256
+  file_size_bytes BIGINT,
+  generated_at TIMESTAMP DEFAULT NOW(),
+  generated_by UUID REFERENCES auth.users(id)
+);
+
+CREATE INDEX idx_report_exports_report ON report_exports(report_id);
+TABLE 17: assurance_packs
+CREATE TABLE assurance_packs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID REFERENCES reports(id) ON DELETE CASCADE NOT NULL,
+  version INTEGER DEFAULT 1,
+  
+  -- Evidence
+  evidence_ledger JSONB NOT NULL, -- Every data_point → source file mapping
+  factor_provenance JSONB NOT NULL, -- Which factors/versions used
+  calculation_notebook JSONB NOT NULL, -- Step-by-step for every calc
+  change_log JSONB NOT NULL, -- All edits with who/when/why
+  approval_chain JSONB NOT NULL, -- Who approved what when
+  
+  -- Export
+  export_path TEXT, -- ZIP file location
+  checksum VARCHAR(64), -- SHA-256
+  immutable BOOLEAN DEFAULT true,
+  
+  generated_at TIMESTAMP DEFAULT NOW(),
+  generated_by UUID REFERENCES auth.users(id)
+);
+
+CREATE INDEX idx_assurance_packs_report ON assurance_packs(report_id);
+TABLE 18: targets
+CREATE TABLE targets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  entity_id UUID REFERENCES entities(id),
+  
+  -- Target Details
+  metric_name VARCHAR(255) NOT NULL,
+  baseline_value DECIMAL(20,4),
+  baseline_year INTEGER,
+  target_value DECIMAL(20,4) NOT NULL,
+  target_year INTEGER NOT NULL,
+  unit VARCHAR(50),
+  
+  -- Context
+  category VARCHAR(100), -- 'emissions', 'energy', 'water', 'waste', 'safety', 'social', 'governance'
+  scope VARCHAR(100), -- 'organizational', 'product', 'supply_chain'
+  target_type VARCHAR(50), -- 'absolute', 'intensity', 'percentage'
+  
+  -- Alignment
+  science_based BOOLEAN DEFAULT false,
+  sbti_approved BOOLEAN DEFAULT false,
+  aligned_frameworks JSONB DEFAULT '[]'::jsonb, -- Framework IDs
+  sdg_alignment JSONB DEFAULT '[]'::jsonb, -- ['SDG 7', 'SDG 13']
+  
+  -- Strategy
+  strategy_pillars JSONB, -- ["Operations efficiency", "Renewable energy"]
+  initiatives JSONB DEFAULT '[]'::jsonb, -- Array of initiative descriptions
+  
+  -- Status
+  status VARCHAR(50) DEFAULT 'active', -- 'active', 'achieved', 'revised', 'abandoned'
+  progress_pct DECIMAL(5,2) DEFAULT 0,
+  
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_targets_org ON targets(org_id);
+CREATE INDEX idx_targets_metric ON targets(metric_name);
+CREATE INDEX idx_targets_status ON targets(status);
+TABLE 19: initiatives
+CREATE TABLE initiatives (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  target_id UUID REFERENCES targets(id),
+  
+  name VARCHAR(255) NOT NULL,
+  description TEXT,
+  owner_id UUID REFERENCES auth.users(id),
+  budget DECIMAL(15,2),
+  currency VARCHAR(10) DEFAULT 'SAR',
+  
+  start_date DATE,
+  expected_completion DATE,
+  actual_completion DATE,
+  
+  status VARCHAR(50) DEFAULT 'planned', -- 'planned', 'in_progress', 'completed', 'on_hold'
+  progress_pct DECIMAL(5,2) DEFAULT 0,
+  
+  milestones JSONB DEFAULT '[]'::jsonb,
+  kpis JSONB DEFAULT '[]'::jsonb, -- Expected impacts on metrics
+  
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_initiatives_org ON initiatives(org_id);
+CREATE INDEX idx_initiatives_target ON initiatives(target_id);
+CREATE INDEX idx_initiatives_owner ON initiatives(owner_id);
+TABLE 20: governance_structure
+CREATE TABLE governance_structure (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  
+  -- Board Composition
+  board_size INTEGER,
+  independent_directors INTEGER,
+  women_on_board INTEGER,
+  board_committees JSONB, -- [{"name": "Audit", "members": 5}, {"name": "Sustainability", "members": 4}]
+  
+  -- Management
+  sustainability_officer VARCHAR(255),
+  sustainability_officer_title VARCHAR(255),
+  sustainability_committee_members JSONB,
+  
+  -- Policies
+  ethics_policy_url TEXT,
+  anticorruption_policy_url TEXT,
+  whistleblower_policy_url TEXT,
+  
+  -- Training
+  ethics_training_hours INTEGER,
+  ethics_training_coverage DECIMAL(5,2), -- % of employees
+  
+  effective_date DATE,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_governance_structure_org ON governance_structure(org_id);
+TABLE 21: csr_programs
+CREATE TABLE csr_programs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  
+  name VARCHAR(255) NOT NULL,
+  description TEXT,
+  objective TEXT,
+  
+  category VARCHAR(100), -- 'community', 'education', 'environment', 'health', 'employment'
+  start_date DATE,
+  end_date DATE,
+  status VARCHAR(50) DEFAULT 'active',
+  
+  budget DECIMAL(15,2),
+  actual_spend DECIMAL(15,2),
+  currency VARCHAR(10) DEFAULT 'SAR',
+  
+  beneficiaries JSONB, -- {"target": "local_community", "count": 500}
+  outcomes JSONB, -- KPIs and results
+  
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_csr_programs_org ON csr_programs(org_id);
+CREATE INDEX idx_csr_programs_status ON csr_programs(status);
+TABLE 22: benchmarks
+CREATE TABLE benchmarks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  peer_group_id UUID NOT NULL,
+  metric_name VARCHAR(255) NOT NULL,
+  unit VARCHAR(50),
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  
+  -- Statistics
+  statistics JSONB NOT NULL, -- {"p10": 0.02, "p25": 0.03, "p50": 0.04, "p75": 0.05, "p90": 0.07, "mean": 0.045, "std_dev": 0.015}
+  sample_size INTEGER NOT NULL,
+  
+  -- Metadata
+  industry VARCHAR(100),
+  country VARCHAR(3),
+  company_size VARCHAR(50),
+  
+  computed_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_benchmarks_peer_group ON benchmarks(peer_group_id);
+CREATE INDEX idx_benchmarks_metric ON benchmarks(metric_name);
+TABLE 23: peer_groups
+CREATE TABLE peer_groups (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id), -- NULL if system-defined
+  name VARCHAR(255) NOT NULL,
+  criteria JSONB NOT NULL, -- {"industry": ["Manufacturing"], "country": ["SAR", "ARE"], "size": ["Medium", "Large"]}
+  member_count INTEGER, -- Anonymous count
+  last_updated TIMESTAMP DEFAULT NOW(),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_peer_groups_org ON peer_groups(org_id);
+TABLE 24: supplier_invitations
+CREATE TABLE supplier_invitations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  supplier_email VARCHAR(255) NOT NULL,
+  supplier_name VARCHAR(255),
+  
+  scope3_category VARCHAR(50), -- '1', '2', '3', ..., '15'
+  request_type VARCHAR(100), -- 'EmissionsData', 'ProductLCA', 'FullESG'
+  due_date DATE,
+  
+  status VARCHAR(50) DEFAULT 'sent', -- 'sent', 'opened', 'in_progress', 'submitted', 'expired'
+  form_template JSONB,
+  
+  sent_at TIMESTAMP DEFAULT NOW(),
+  submitted_at TIMESTAMP,
+  
+  created_by UUID REFERENCES auth.users(id)
+);
+
+CREATE INDEX idx_supplier_invitations_org ON supplier_invitations(org_id);
+CREATE INDEX idx_supplier_invitations_email ON supplier_invitations(supplier_email);
+CREATE INDEX idx_supplier_invitations_status ON supplier_invitations(status);
+TABLE 25: supplier_submissions
+CREATE TABLE supplier_submissions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invitation_id UUID REFERENCES supplier_invitations(id) ON DELETE CASCADE NOT NULL,
+  supplier_org_id UUID REFERENCES companies(id), -- If supplier signs up
+  
+  data_point_ids JSONB DEFAULT '[]'::jsonb, -- Data points created from submission
+  evidence_file_ids JSONB DEFAULT '[]'::jsonb,
+  
+  quality_score DECIMAL(3,2), -- Auto-assessed
+  validation_issues JSONB DEFAULT '[]'::jsonb,
+  
+  approved_by_buyer BOOLEAN DEFAULT false,
+  approved_at TIMESTAMP,
+  normalized BOOLEAN DEFAULT false, -- Converted to buyer's format
+  
+  submitted_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_supplier_submissions_invitation ON supplier_submissions(invitation_id);
+TABLE 26: narrative_profiles
+CREATE TABLE narrative_profiles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  
+  -- Style Parameters
+  base_tone_preference VARCHAR(50),
+  tone_mix JSONB,
+  avg_sentence_length INTEGER,
+  avg_paragraph_length INTEGER,
+  passive_voice_ratio DECIMAL(3,2),
+  technical_density DECIMAL(3,2),
+  
+  -- Phrasing Patterns
+  common_phrases JSONB DEFAULT '[]'::jsonb,
+  opening_patterns JSONB DEFAULT '[]'::jsonb,
+  transition_patterns JSONB DEFAULT '[]'::jsonb,
+  closing_patterns JSONB DEFAULT '[]'::jsonb,
+  
+  -- Visual Preferences
+  chart_style_preference VARCHAR(50) DEFAULT 'modern',
+  color_palette JSONB,
+  font_preferences JSONB,
+  visual_density VARCHAR(50),
+  
+  -- Learning Metadata
+  samples_analyzed INTEGER DEFAULT 0,
+  confidence_score DECIMAL(3,2),
+  last_learned_at TIMESTAMP,
+  
+  -- User Overrides
+  user_tone_override VARCHAR(50),
+  user_notes TEXT,
+  
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW(),
+  
+  UNIQUE(org_id)
+);
+
+CREATE INDEX idx_narrative_profiles_org ON narrative_profiles(org_id);
+TABLE 27: narrative_samples
+CREATE TABLE narrative_samples (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  file_id UUID REFERENCES uploaded_files(id),
+  
+  -- Source Information
+  source_type VARCHAR(50) NOT NULL,
+  document_title VARCHAR(255),
+  document_year INTEGER,
+  document_language VARCHAR(10),
+  
+  -- Extracted Content
+  extracted_text TEXT,
+  section_breakdown JSONB,
+  
+  -- Analyzed Features
+  tone_features JSONB,
+  visual_features JSONB,
+  
+  -- Processing
+  processing_status VARCHAR(50) DEFAULT 'pending',
+  processing_error TEXT,
+  
+  -- Learning
+  used_in_profile BOOLEAN DEFAULT false,
+  contribution_weight DECIMAL(3,2),
+  
+  uploaded_by UUID REFERENCES auth.users(id),
+  uploaded_at TIMESTAMP DEFAULT NOW(),
+  processed_at TIMESTAMP
+);
+
+CREATE INDEX idx_narrative_samples_org ON narrative_samples(org_id);
+CREATE INDEX idx_narrative_samples_status ON narrative_samples(processing_status);
+TABLE 28: case_studies
+CREATE TABLE case_studies (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  initiative_id UUID REFERENCES initiatives(id),
+  
+  -- Content
+  title VARCHAR(255) NOT NULL,
+  subtitle VARCHAR(255),
+  narrative TEXT NOT NULL,
+  challenge TEXT,
+  approach TEXT,
+  outcome TEXT,
+  impact_summary TEXT,
+  
+  -- Quantitative Impact
+  kpi_refs JSONB,
+  
+  -- Visuals
+  hero_image_url TEXT,
+  additional_images JSONB DEFAULT '[]'::jsonb,
+  
+  -- Human Element
+  quotes JSONB DEFAULT '[]'::jsonb,
+  
+  -- Context
+  location VARCHAR(255),
+  date_range JSONB,
+  stakeholders_involved JSONB,
+  sdg_alignment JSONB DEFAULT '[]'::jsonb,
+  
+  -- Usage
+  featured_in_reports JSONB DEFAULT '[]'::jsonb,
+  public_disclosure BOOLEAN DEFAULT false,
+  
+  -- Status
+  status VARCHAR(50) DEFAULT 'draft',
+  approved_by UUID REFERENCES auth.users(id),
+  approved_at TIMESTAMP,
+  
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_case_studies_org ON case_studies(org_id);
+CREATE INDEX idx_case_studies_initiative ON case_studies(initiative_id);
+CREATE INDEX idx_case_studies_status ON case_studies(status);
+TABLE 29: audit_log
+CREATE TABLE audit_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  timestamp TIMESTAMP DEFAULT NOW(),
+  org_id UUID REFERENCES companies(id),
+  user_id UUID REFERENCES auth.users(id),
+  
+  action VARCHAR(50) NOT NULL, -- 'CREATE', 'UPDATE', 'DELETE', 'APPROVE'
+  resource_type VARCHAR(100) NOT NULL, -- 'data_point', 'calculation', 'report', etc.
+  resource_id UUID NOT NULL,
+  field VARCHAR(255),
+  old_value_hash VARCHAR(64),
+  new_value_hash VARCHAR(64),
+  reason TEXT,
+  
+  ip_address INET,
+  user_agent TEXT,
+  correlation_id UUID
+);
+
+CREATE INDEX idx_audit_log_org ON audit_log(org_id);
+CREATE INDEX idx_audit_log_user ON audit_log(user_id);
+CREATE INDEX idx_audit_log_timestamp ON audit_log(timestamp DESC);
+CREATE INDEX idx_audit_log_resource ON audit_log(resource_type, resource_id);
+TABLE 30: api_integrations
+CREATE TABLE api_integrations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID REFERENCES companies(id) ON DELETE CASCADE NOT NULL,
+  
+  provider VARCHAR(50) NOT NULL, -- 'quickbooks', 'zoho_books', 'xero'
+  status VARCHAR(50) DEFAULT 'pending', -- 'pending', 'connected', 'error', 'disconnected'
+  
+  -- OAuth
+  access_token TEXT,
+  refresh_token TEXT,
+  token_expires_at TIMESTAMP,
+  
+  -- Configuration
+  config JSONB, -- Provider-specific settings
+  account_mapping JSONB, -- Map provider accounts to AFAQ metrics
+  
+  -- Sync
+  last_sync_at TIMESTAMP,
+  last_sync_status VARCHAR(50),
+  last_sync_error TEXT,
+  sync_frequency VARCHAR(50) DEFAULT 'monthly', -- 'daily', 'weekly', 'monthly'
+  
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_api_integrations_org ON api_integrations(org_id);
+CREATE INDEX idx_api_integrations_provider ON api_integrations(provider);
+
+PART 2: API LAYER (89 ENDPOINTS)
+Create these NEW API routes in /app/api/
+Auth & Users
+// app/api/auth/signup/route.ts
+POST /api/auth/signup
+POST /api/auth/signin
+POST /api/auth/signout
+GET /api/auth/session
+Organizations & Entities
+// app/api/organizations/route.ts
+GET /api/organizations/current
+PUT /api/organizations/current
+
+// app/api/entities/route.ts
+GET /api/entities
+POST /api/entities
+PUT /api/entities/:id
+DELETE /api/entities/:id
+Data Collection (14 endpoints)
+// app/api/data/upload/route.ts
+POST /api/data/upload // Upload ESG data files
+GET /api/data/files // List uploaded files
+GET /api/data/files/:id
+POST /api/data/files/:id/extract // Trigger AI extraction
+DELETE /api/data/files/:id
+
+// app/api/data/points/route.ts
+POST /api/data/points // Create data point manually
+GET /api/data/points // List with filters
+GET /api/data/points/:id
+PUT /api/data/points/:id
+DELETE /api/data/points/:id
+POST /api/data/points/:id/verify // Approve data point
+POST /api/data/validate // Bulk validation
+POST /api/data/bulk-import // Excel template
+GET /api/data/export // Export data
+Calculations (10 endpoints)
+// app/api/calculations/compute/route.ts
+POST /api/calculations/compute // Compute metric
+GET /api/calculations
+GET /api/calculations/:id
+DELETE /api/calculations/:id
+POST /api/calculations/recalculate // Recalc for org
+GET /api/calculations/methods // List methods
+POST /api/calculations/methods // Add method (admin)
+GET /api/calculations/factors // List factors (use existing table)
+POST /api/calculations/factors // Add factor (admin)
+POST /api/calculations/aggregate // Rollup
+Materiality (8 endpoints)
+// app/api/materiality/assessments/route.ts
+POST /api/materiality/assessments
+GET /api/materiality/assessments
+GET /api/materiality/assessments/:id
+PUT /api/materiality/assessments/:id
+POST /api/materiality/assessments/:id/approve
+POST /api/materiality/topics/suggest // AI suggests
+PUT /api/materiality/topics/:id // Score topic
+GET /api/materiality/matrix/:assessment_id // Get viz data
+Compliance (7 endpoints)
+// app/api/compliance/status/route.ts
+GET /api/compliance/status // Overall dashboard
+GET /api/compliance/:framework_id // Per framework
+GET /api/compliance/gaps // List gaps
+POST /api/compliance/gaps/:id/resolve
+GET /api/compliance/deadlines
+PUT /api/compliance/requirements/:id
+POST /api/compliance/refresh // Recompute
+Reports (12 endpoints)
+// app/api/reports/generate/route.ts
+POST /api/reports/generate // Create new report
+GET /api/reports
+GET /api/reports/:id
+PUT /api/reports/:id
+DELETE /api/reports/:id
+PUT /api/reports/:id/sections/:section_id // Edit section
+POST /api/reports/:id/approve // Submit for approval
+POST /api/reports/:id/publish // Final publish
+POST /api/reports/:id/export // Generate PDF/Word/etc
+GET /api/reports/:id/versions
+GET /api/reports/:id/comments
+POST /api/reports/:id/comments
+Assurance (5 endpoints)
+// app/api/assurance/generate/route.ts
+POST /api/assurance/generate // For report
+GET /api/assurance/:pack_id
+GET /api/assurance/:pack_id/download // Pre-signed URL
+POST /api/assurance/:pack_id/share // Email to auditor
+GET /api/assurance/:pack_id/verify // Verify hash
+Benchmarks (6 endpoints)
+// app/api/benchmarks/peer-groups/route.ts
+GET /api/benchmarks/peer-groups
+GET /api/benchmarks/:peer_group_id
+GET /api/benchmarks/:peer_group_id/:metric
+POST /api/benchmarks/compare
+POST /api/benchmarks/insights // AI insights
+PUT /api/benchmarks/settings
+Targets & Initiatives (6 endpoints)
+// app/api/targets/route.ts
+GET /api/targets
+POST /api/targets
+PUT /api/targets/:id
+DELETE /api/targets/:id
+
+// app/api/initiatives/route.ts
+GET /api/initiatives
+POST /api/initiatives
+PUT /api/initiatives/:id
+DELETE /api/initiatives/:id
+Governance & CSR (4 endpoints)
+// app/api/governance/route.ts
+GET /api/governance/structure
+PUT /api/governance/structure
+
+// app/api/csr/programs/route.ts
+GET /api/csr/programs
+POST /api/csr/programs
+PUT /api/csr/programs/:id
+DELETE /api/csr/programs/:id
+Supplier Portal (5 endpoints)
+// app/api/suppliers/invite/route.ts
+POST /api/suppliers/invite
+GET /api/suppliers/invitations
+GET /api/suppliers/invitations/:id
+POST /api/suppliers/submit
+POST /api/suppliers/submissions/:id/approve
+Narrative Intelligence (6 endpoints)
+// app/api/narrative/learn/route.ts
+POST /api/narrative/learn // Upload for learning
+GET /api/narrative/profile
+PUT /api/narrative/profile
+
+// app/api/content/case-studies/route.ts
+POST /api/content/case-studies
+GET /api/content/case-studies
+PUT /api/content/case-studies/:id
+POST /api/reports/sections/:id/enrich // Add artifact
+POST /api/reports/:id/generate-newsletter
+API Integrations (6 endpoints)
+// app/api/integrations/connect/route.ts
+POST /api/integrations/connect // OAuth start
+GET /api/integrations/callback // OAuth callback
+GET /api/integrations // List connections
+POST /api/integrations/:id/sync // Manual sync
+DELETE /api/integrations/:id // Disconnect
+GET /api/integrations/:id/status
+
+PART 3: SERVICES LAYER
+Create service files in /src/lib/modules/
+Module 1: Onboarding Service
+// src/lib/modules/onboarding/service.ts
+
+export class OnboardingService {
+  /**
+   * Get applicable frameworks based on org profile
+   */
+  async determineApplicableFrameworks(profile: {
+    industry: string;
+    country: string;
+    company_type: string;
+    company_size: string;
+  }): Promise<ApplicableFrameworks> {
+    // 1. Query jurisdiction_profiles for country
+    // 2. Get mandatory frameworks
+    // 3. Add industry-specific recommendations
+    // 4. If listed: add exchange requirements
+    // 5. Return sorted by priority
+  }
+
+  /**
+   * Get industry preset (templates, material topics, etc.)
+   */
+  async getIndustryPreset(industry: string): Promise<IndustryPreset> {
+    // Return preset configuration for industry
+    // - Material topics
+    // - Common metrics
+    // - Typical targets
+    // - Sample report structure
+  }
+}
+Module 2: Data Ingestion Service
+// src/lib/modules/data-collection/service.ts
+
+export class DataCollectionService {
+  /**
+   * Upload and process file
+   */
+  async uploadFile(file: File, metadata: FileMetadata): Promise<UploadedFile> {
+    // 1. Upload to Supabase Storage
+    // 2. Compute SHA-256 hash
+    // 3. Create uploaded_files record
+    // 4. Trigger extraction job
+  }
+
+  /**
+   * Extract ESG data from file using AI
+   */
+  async extractData(fileId: string): Promise<ExtractedData[]> {
+    // 1. Get file from storage
+    // 2. Extract text (PDF/Excel)
+    // 3. Call AI with extraction prompt
+    // 4. Validate against schema
+    // 5. Create data_points
+    // 6. Return for user review
+  }
+
+  /**
+   * Verify data point
+   */
+  async verifyDataPoint(pointId: string, userId: string): Promise<void> {
+    // Set verified=true, verified_by=userId
+  }
+
+  /**
+   * Validate data quality
+   */
+  async validateDataPoints(orgId: string): Promise<ValidationResult[]> {
+    // Check: numeric, units, periods, outliers
+  }
+}
+Module 3: Calculation Service
+// src/lib/modules/calculations/service.ts
+
+export class CalculationService {
+  /**
+   * Compute emission/metric using registered method
+   */
+  async compute(params: {
+    orgId: string;
+    entityId: string;
+    metricName: string;
+    period: DateRange;
+  }): Promise<Calculation> {
+    // 1. Get method from method_registry
+    // 2. Get input data_points
+    // 3. Get factors from factors_registry
+    // 4. Execute formula
+    // 5. Store intermediate steps
+    // 6. Create calculation record
+    // 7. Return result with provenance
+  }
+
+  /**
+   * Scope 1 emissions
+   */
+  async calculateScope1(entityId: string, period: DateRange): Promise<number> {
+    // Get fuel consumption data points
+    // Apply emission factors
+    // Sum all sources
+  }
+
+  /**
+   * Scope 2 emissions (location-based)
+   */
+  async calculateScope2Location(entityId: string, period: DateRange): Promise<number> {
+    // Get electricity consumption
+    // Apply grid emission factor
+  }
+
+  /**
+   * Scope 2 emissions (market-based)
+   */
+  async calculateScope2Market(entityId: string, period: DateRange): Promise<number> {
+    // Get electricity consumption
+    // Apply supplier-specific or grid factor
+  }
+
+  /**
+   * Emissions intensity
+   */
+  async calculateIntensity(
+    emissions: number,
+    denominator: {type: 'revenue' | 'employees' | 'production', value: number}
+  ): Promise<number> {
+    return emissions / denominator.value;
+  }
+}
+Module 4: Governance Service
+// src/lib/modules/governance/service.ts
+
+export class GovernanceService {
+  async getStructure(orgId: string): Promise<GovernanceStructure> {}
+  async updateStructure(orgId: string, data: GovernanceStructure): Promise<void> {}
+  async getCSRPrograms(orgId: string): Promise<CSRProgram[]> {}
+  async createCSRProgram(data: CSRProgram): Promise<CSRProgram> {}
+}
+Module 5: Materiality Service
+// src/lib/modules/materiality/service.ts
+
+export class MaterialityService {
+  /**
+   * Suggest material topics for industry
+   */
+  async suggestTopics(industry: string, country: string): Promise<MaterialTopic[]> {
+    // Get industry preset topics
+    // Call AI to customize for org
+    // Return with rationales
+  }
+
+  /**
+   * Create materiality assessment
+   */
+  async createAssessment(params: {
+    orgId: string;
+    period: DateRange;
+    mode: 'Financial' | 'Impact' | 'Double';
+  }): Promise<MaterialityAssessment> {
+    // Create assessment record
+    // Populate with suggested topics
+  }
+
+  /**
+   * Generate materiality matrix visualization
+   */
+  async generateMatrix(assessmentId: string): Promise<MatrixData> {
+    // Get all topics with scores
+    // Format for D3.js visualization
+  }
+}
+Module 6: Narrative & Disclosure Service
+// src/lib/modules/reports/narrative-service.ts
+
+export class NarrativeService {
+  /**
+   * Learn organizational writing style
+   */
+  async learnStyle(orgId: string, fileId: string): Promise<void> {
+    // 1. Extract text from uploaded sample
+    // 2. Analyze tone, sentence structure, etc.
+    // 3. Update narrative_profile
+  }
+
+  /**
+   * Generate section with learned style
+   */
+  async generateSection(params: {
+    reportId: string;
+    requirementId: string;
+    tone: string;
+    data: any;
+  }): Promise<string> {
+    // 1. Get narrative_profile
+    // 2. Build AI prompt with style parameters
+    // 3. Include data context
+    // 4. Generate text
+    // 5. Return for user review
+  }
+
+  /**
+   * Check compliance coverage
+   */
+  async checkCoverage(reportId: string): Promise<CoverageReport> {
+    // For each requirement:
+    // - Check if section exists
+    // - Check if data referenced
+    // - Mark as Met/Partial/Not Met
+  }
+}
+Module 7: Report Generation Service
+// src/lib/modules/reports/service.ts
+
+export class ReportService {
+  /**
+   * Generate report structure from framework
+   */
+  async generateStructure(params: {
+    frameworkId: string;
+    industry: string;
+    materialTopics: string[];
+  }): Promise<ReportSection[]> {
+    // 1. Get framework requirements
+    // 2. Filter by material topics
+    // 3. Build section hierarchy
+    // 4. Return ordered sections
+  }
+
+  /**
+   * Generate all sections with AI
+   */
+  async generateContent(reportId: string): Promise<void> {
+    // For each section:
+    // 1. Get requirement details
+    // 2. Get relevant data
+    // 3. Call NarrativeService to generate text
+    // 4. Create report_section record
+  }
+
+  /**
+   * Export report to PDF
+   */
+  async exportPDF(reportId: string): Promise<string> {
+    // 1. Get all sections
+    // 2. Apply template
+    // 3. Render with Puppeteer or similar
+    // 4. Upload to storage
+    // 5. Return URL
+  }
+
+  /**
+   * Export report to Word
+   */
+  async exportWord(reportId: string): Promise<string> {
+    // Use docx library to generate
+  }
+
+  /**
+   * Translate to Arabic
+   */
+  async translateToArabic(reportId: string): Promise<string> {
+    // For each section:
+    // 1. Call GPT-4 for translation
+    // 2. Maintain formatting
+    // 3. Create Arabic version
+  }
+}
+Module 8: Compliance Tracking Service
+// src/lib/modules/compliance/service.ts
+
+export class ComplianceService {
+  /**
+   * Calculate compliance status
+   */
+  async calculateStatus(params: {
+    orgId: string;
+    frameworkId: string;
+    period: DateRange;
+  }): Promise<ComplianceStatus> {
+    // 1. Get all requirements for framework
+    // 2. Check data availability
+    // 3. Check evidence availability
+    // 4. Calculate % complete
+    // 5. Update compliance_tracking
+  }
+
+  /**
+   * Identify gaps
+   */
+  async identifyGaps(trackingId: string): Promise<ComplianceGap[]> {
+    // For each incomplete requirement:
+    // 1. Determine what's missing
+    // 2. Classify severity
+    // 3. Generate recommended action
+    // 4. Create gap record
+  }
+
+  /**
+   * AI-powered gap recommendations
+   */
+  async generateGapRecommendations(gapId: string): Promise<string> {
+    // Use AI to suggest how to close gap
+  }
+}
+Module 9: Assurance Pack Service
+// src/lib/modules/assurance/service.ts
+
+export class AssuranceService {
+  /**
+   * Generate complete assurance pack
+   */
+  async generatePack(reportId: string): Promise<AssurancePack> {
+    // 1. Build evidence ledger (data → sources)
+    // 2. Build factor provenance
+    // 3. Build calculation notebooks
+    // 4. Build change log
+    // 5. Build approval chain
+    // 6. Create ZIP file
+    // 7. Compute checksum
+    // 8. Store pack
+  }
+
+  /**
+   * Generate evidence ledger
+   */
+  private async buildEvidenceLedger(reportId: string): Promise<any> {
+    // Map every data_point to source file
+  }
+
+  /**
+   * Generate calculation notebook
+   */
+  private async buildCalculationNotebook(reportId: string): Promise<any> {
+    // Get all calculations
+    // Show step-by-step work
+  }
+}
+Module 10: Targets & Strategy Service
+// src/lib/modules/targets/service.ts
+
+export class TargetsService {
+  /**
+   * Recommend targets based on baseline & peers
+   */
+  async recommendTargets(orgId: string): Promise<TargetRecommendation[]> {
+    // 1. Get current metrics (baseline)
+    // 2. Get peer benchmarks
+    // 3. Apply science-based recommendations
+    // 4. Return suggested targets
+  }
+
+  /**
+   * Generate strategy pillars
+   */
+  async generateStrategy(orgId: string): Promise<StrategyPillars> {
+    // Auto-draft:
+    // - Operations efficiency
+    // - Energy transition
+    // - Water stewardship
+    // - Workforce & safety
+    // - Governance & integrity
+  }
+
+  /**
+   * Track target progress
+   */
+  async calculateProgress(targetId: string): Promise<number> {
+    // Compare current value vs target
+  }
+}
+Module 11: Benchmarking Service
+// src/lib/modules/benchmarking/service.ts
+
+export class BenchmarkingService {
+  /**
+   * Calculate benchmark statistics
+   */
+  async calculateBenchmarks(peerGroupId: string, metric: string): Promise<Benchmark> {
+    // 1. Get all data points for peer group
+    // 2. Anonymize
+    // 3. Calculate percentiles
+    // 4. Store benchmark
+  }
+
+  /**
+   * Compare org to peers
+   */
+  async compareToP eers(orgId: string, metric: string): Promise<PeerComparison> {
+    // Get org value
+    // Get benchmark
+    // Calculate percentile rank
+    // Return comparison
+  }
+
+  /**
+   * AI-generated insights
+   */
+  async generateInsights(comparison: PeerComparison): Promise<string> {
+    // Use AI to write "You're 58th percentile..."
+  }
+}
+Module 12: Integration Service
+// src/lib/modules/integrations/service.ts
+
+export class IntegrationService {
+  /**
+   * Connect to QuickBooks Online
+   */
+  async connectQuickBooks(orgId: string, authCode: string): Promise<void> {
+    // OAuth flow
+    // Store tokens
+  }
+
+  /**
+   * Sync data from QuickBooks
+   */
+  async syncQuickBooks(orgId: string): Promise<SyncResult> {
+    // 1. Get utility expenses
+    // 2. Extract kWh from descriptions
+    // 3. Create data_points
+    // 4. Get payroll → employee count
+    // 5. Get revenue
+  }
+
+  /**
+   * Connect to Zoho Books
+   */
+  async connectZohoBooks(orgId: string, authCode: string): Promise<void> {}
+
+  /**
+   * Sync data from Zoho Books
+   */
+  async syncZohoBooks(orgId: string): Promise<SyncResult> {}
+}
+
+PART 4: UI COMPONENTS (NEW PAGES)
+Create these new pages in /app/
+Enhanced Onboarding Wizard
+// app/onboarding/page.tsx
+
+// Enhance existing wizard with:
+// - Industry selection (5 presets)
+// - Auto framework selection
+// - Entity setup
+// - Team invites
+Data Collection Pages
+// app/data/upload/page.tsx
+// - Drag-drop upload zone
+// - File list with extraction status
+// - Progress indicators
+
+// app/data/review/page.tsx
+// - Table of extracted data points
+// - Confidence scores
+// - Verify/reject actions
+// - Split view: file preview + data
+
+// app/data/manual/page.tsx
+// - Form to manually enter metrics
+// - Metric search/autocomplete
+// - Unit conversion helpers
+// - Evidence upload
+Calculation Dashboard
+// app/calculations/page.tsx
+// - List of calculations
+// - Filter by metric/entity/period
+// - Status indicators
+// - "Run calculations" CTA
+
+// app/calculations/[id]/page.tsx
+// - Calculation detail
+// - Step-by-step notebook view
+// - Input data references
+// - Factor provenance
+// - Download calc report
+Compliance Dashboard
+// app/compliance/page.tsx
+// - Framework tabs
+// - Progress rings/bars
+// - Gap list
+// - Deadline countdown
+// - "Fix gaps" CTAs
+
+// app/compliance/[framework]/page.tsx
+// - Requirement tree view
+// - Requirement status badges
+// - Data coverage indicators
+// - Evidence checklist
+Report Editor
+// app/reports/new/page.tsx
+// - Report configuration wizard
+// - Framework selection
+// - Entity/period selection
+// - Language/tone selection
+// - Generate structure
+
+// app/reports/[id]/edit/page.tsx
+// - Sections sidebar (tree)
+// - Center: rich text editor
+// - Right sidebar: artifacts, compliance
+// - Toolbar: regenerate, add content
+// - Preview mode
+
+// app/reports/[id]/preview/page.tsx
+// - PDF preview
+// - Page navigation
+// - Download/approve actions
+Targets & Strategy
+// app/targets/page.tsx
+// - List of targets
+// - Progress bars
+// - Add target CTA
+// - Link to initiatives
+
+// app/initiatives/page.tsx
+// - Kanban board of initiatives
+// - Status filtering
+// - Create initiative form
+Governance & CSR
+// app/governance/page.tsx
+// - Board composition form
+// - Committee management
+// - Policy uploads
+
+// app/csr/programs/page.tsx
+// - CSR program cards
+// - Create program form
+// - Outcome tracking
+Benchmarking
+// app/benchmarks/page.tsx
+// - Peer group selector
+// - Metric comparison table
+// - Percentile charts
+// - AI insights
+Supplier Portal
+// app/suppliers/page.tsx
+// - Invite supplier form
+// - Invitation status list
+// - Review submissions
+
+// app/supplier-form/[invitation_id]/page.tsx
+// - Public form for suppliers
+// - Data entry fields
+// - Evidence upload
+// - Submit
+Narrative Learning
+// app/settings/narrative-style/page.tsx
+// - Upload past reports
+// - View learned style
+// - Edit preferences
+// - Tone mix sliders
+
+// app/content/case-studies/page.tsx
+// - Case study library
+// - Create/edit forms
+// - Visual upload
+// - Quote management
+Assurance
+// app/assurance/[pack_id]/page.tsx
+// - Assurance pack viewer
+// - Evidence ledger
+// - Calculation notebooks
+// - Change log
+// - Download ZIP
+
+PART 5: AI INTEGRATION LAYER
+Enhance existing AI integration at /src/lib/ai/
+AI Router (Model Selection)
+// src/lib/ai/router.ts
+
+export class AIRouter {
+  /**
+   * Execute AI task with appropriate model
+   */
+  async execute<T>(
+    task: AITask,
+    prompt: string,
+    context: Record<string, any>,
+    schema?: ZodSchema<T>
+  ): Promise<T> {
+    // 1. Select model based on task
+    const model = this.selectModel(task);
+    
+    // 2. Build final prompt with context
+    const fullPrompt = this.buildPrompt(task, prompt, context);
+    
+    // 3. Call model with retry logic
+    let result = await this.callWithRetry(model, fullPrompt);
+    
+    // 4. Validate against schema if provided
+    if (schema) {
+      const parsed = schema.safeParse(result);
+      if (!parsed.success) {
+        // Retry with error feedback
+        result = await this.retryWithFeedback(model, fullPrompt, parsed.error);
+      }
+      return parsed.data;
+    }
+    
+    // 5. Log usage for credits
+    await this.logUsage(model, result.tokens);
+    
+    return result.data;
+  }
+
+  private selectModel(task: AITask): AIModel {
+    const modelMap = {
+      extract_data: 'groq/llama-3.3-70b', // Fast, cheap, structured
+      generate_narrative: 'anthropic/claude-sonnet-4', // High quality
+      arabic_translation: 'openai/gpt-4', // Best Arabic
+      compliance_gaps: 'anthropic/claude-sonnet-4', // Reasoning
+      suggest_topics: 'anthropic/claude-sonnet-4', // Domain knowledge
+      generate_insights: 'anthropic/claude-sonnet-4' // Analytical
+    };
+    return modelMap[task] || 'groq/llama-3.3-70b';
+  }
+}
+AI Tasks
+// src/lib/ai/tasks.ts
+
+export const aiTasks = {
+  /**
+   * Extract ESG data from PDF/Excel
+   */
+  extractDataFromFile: async (content: string, fileType: string): Promise<ExtractedData[]> => {
+    const prompt = `
+Extract ESG metrics from this ${fileType} content.
+
+Content:
+${content}
+
+Return JSON array of:
+{
+  "metric_name": "<standardized_name>",
+  "value": <numeric>,
+  "unit": "<unit>",
+  "period": {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"},
+  "confidence": <0-1>
+}
+
+Valid metric names: ${VALID_METRIC_NAMES.join(', ')}
+Valid units: ${VALID_UNITS.join(', ')}
+    `;
+
+    return await aiRouter.execute('extract_data', prompt, {}, extractedDataSchema);
+  },
+
+  /**
+   * Generate report section narrative
+   */
+  generateNarrative: async (params: {
+    requirement: Requirement;
+    data: any;
+    tone: string;
+    language: string;
+    narrativeProfile?: NarrativeProfile;
+  }): Promise<string> => {
+    const prompt = `
+Write the "${params.requirement.title}" section for an ESG report.
+
+Company Context:
+${JSON.stringify(params.data.company_context)}
+
+Materiality:
+${params.requirement.material ? 'HIGH - Material topic' : 'Not material'}
+
+Data:
+${JSON.stringify(params.data.metrics)}
+
+Tone: ${params.tone}
+Language: ${params.language}
+
+${params.narrativeProfile ? `
+Organizational Style:
+- Avg sentence length: ${params.narrativeProfile.avg_sentence_length} words
+- Common phrases: ${params.narrativeProfile.common_phrases.join(', ')}
+- Formality: ${params.narrativeProfile.passive_voice_ratio > 0.3 ? 'Formal' : 'Conversational'}
+` : ''}
+
+Requirements:
+- ${params.tone === 'big4' ? 'Formal business language, technical terminology' : 
+     params.tone === 'accessible' ? 'Simple language, 8th grade reading level' :
+     'Clear, professional, balanced'}
+- Cite data in-text with footnotes
+- ${params.language === 'ar' ? 'Write in formal business Arabic' : 'Write in English'}
+- 400-600 words
+
+Write the section:
+    `;
+
+    if (params.language === 'ar') {
+      return await aiRouter.execute('arabic_translation', prompt, params);
+    } else {
+      return await aiRouter.execute('generate_narrative', prompt, params);
+    }
+  },
+
+  /**
+   * Identify compliance gaps
+   */
+  identifyGaps: async (params: {
+    framework: Framework;
+    availableData: DataPoint[];
+    requirements: Requirement[];
+  }): Promise<Gap[]> => {
+    const prompt = `
+Analyze compliance gaps for ${params.framework.name}.
+
+Available data:
+${JSON.stringify(params.availableData.map(d => d.metric_name))}
+
+Required by framework:
+${JSON.stringify(params.requirements.map(r => ({
+  id: r.id,
+  title: r.title,
+  required_metrics: r.data_requirements.metrics
+})))}
+
+Identify gaps and provide specific actions to close each gap.
+
+Return JSON array of:
+{
+  "requirement_id": "<uuid>",
+  "type": "MissingData|MissingEvidence|CalculationError|PolicyRequired",
+  "severity": "Blocker|Warning|Info",
+  "description": "What's missing",
+  "suggested_action": "Specific step to close gap"
+}
+    `;
+
+    return await aiRouter.execute('compliance_gaps', prompt, params, gapSchema);
+  },
+
+  /**
+   * Suggest material topics for industry
+   */
+  suggestMaterialTopics: async (params: {
+    industry: string;
+    country: string;
+  }): Promise<MaterialTopic[]> => {
+    const prompt = `
+Suggest material ESG topics for a ${params.industry} company in ${params.country}.
+
+Consider:
+- Industry-specific risks (e.g., ${params.industry === 'Manufacturing' ? 'emissions, waste, safety' : ''})
+- Regional context (e.g., ${params.country === 'SAR' ? 'water scarcity, heat stress' : ''})
+- Stakeholder priorities
+- Peer reporting trends
+
+Return JSON array of:
+{
+  "name": "Topic name",
+  "category": "E|S|G",
+  "financial_rationale": "Why financially material",
+  "impact_rationale": "Why impact material",
+  "suggested_score": 1-5
+}
+    `;
+
+    return await aiRouter.execute('suggest_topics', prompt, params, materialTopicSchema);
+  },
+
+  /**
+   * Generate benchmark insights
+   */
+  generateBenchmarkInsights: async (params: {
+    metric: string;
+    yourValue: number;
+    peerStats: BenchmarkStats;
+  }): Promise<string> => {
+    const prompt = `
+Write a brief insight about this company's ${params.metric} performance vs peers.
+
+Your value: ${params.yourValue}
+Peer median: ${params.peerStats.p50}
+Top quartile: ${params.peerStats.p25}
+Your percentile: ${params.yourValue < params.peerStats.p50 ? 'above median (good)' : 'below median'}
+
+Write 2-3 sentences explaining:
+1. Where they stand vs peers
+2. Gap to top performers
+3. One actionable recommendation
+
+Tone: Professional, encouraging, specific.
+    `;
+
+    return await aiRouter.execute('generate_insights', prompt, params);
+  },
+
+  /**
+   * Learn organizational writing style
+   */
+  learnWritingStyle: async (sampleText: string): Promise<StyleFeatures> => {
+    const prompt = `
+Analyze the writing style of this corporate report sample.
+
+Sample:
+${sampleText}
+
+Return JSON with:
+{
+  "avg_sentence_length": <number>,
+  "passive_voice_ratio": <0-1>,
+  "technical_density": <0-1>,
+  "formality_score": <0-1>,
+  "common_phrases": ["phrase1", "phrase2", ...],
+  "tone_assessment": "Formal|Semi-formal|Conversational"
+}
+    `;
+
+    return await aiRouter.execute('extract_data', prompt, {}, styleSchema);
+  }
+};
+
+PART 6: ARABIC SUPPORT
+RTL Layout & Fonts
+Update Tailwind Config
+// tailwind.config.ts
+
+export default {
+  // ... existing config
+  plugins: [
+    require('tailwindcss-animate'),
+    require('@tailwindcss/typography'),
+  ],
+  theme: {
+    extend: {
+      fontFamily: {
+        // Arabic fonts
+        arabic: ['Tajawal', 'Cairo', 'system-ui'],
+        // English fonts
+        sans: ['Inter var', 'system-ui'],
+      }
+    }
+  }
+}
+Add Arabic Fonts
+// app/layout.tsx
+
+import { Tajawal, Cairo } from 'next/font/google';
+
+const tajawal = Tajawal({
+  subsets: ['arabic'],
+  weight: ['400', '500', '700'],
+  variable: '--font-arabic',
+});
+
+const cairo = Cairo({
+  subsets: ['arabic'],
+  weight: ['400', '600', '700'],
+  variable: '--font-arabic-display',
+});
+RTL Support
+// src/lib/i18n.ts
+
+export function useDirection() {
+  const locale = useLocale();
+  return locale === 'ar' ? 'rtl' : 'ltr';
+}
+
+// app/[locale]/layout.tsx
+export default function LocaleLayout({ children, params }: { children: React.Node, params: { locale: string } }) {
+  const dir = params.locale === 'ar' ? 'rtl' : 'ltr';
+  const font = params.locale === 'ar' ? 'font-arabic' : 'font-sans';
+  
+  return (
+    <html lang={params.locale} dir={dir} className={font}>
+      <body>{children}</body>
+    </html>
+  );
+}
+Translation Implementation
+// src/lib/ai/translate.ts
+
+export async function translateToArabic(text: string): Promise<string> {
+  const prompt = `
+Translate this ESG report text to formal business Arabic.
+
+English:
+${text}
+
+Requirements:
+- Formal business Arabic (فصحى)
+- Technical ESG terminology in Arabic
+- Maintain formatting (bold, italic, lists)
+- Numbers: Use Western Arabic numerals (1, 2, 3) not Eastern (١, ٢, ٣)
+- Preserve all data citations and footnotes
+
+Return ONLY the Arabic translation:
+  `;
+
+  return await aiRouter.execute('arabic_translation', prompt, { text });
+}
+
+PART 7: TESTING
+Unit Tests
+// src/lib/modules/calculations/__tests__/service.test.ts
+
+describe('CalculationService', () => {
+  it('calculates Scope 1 emissions correctly', async () => {
+    const result = await calculationService.calculateScope1(entityId, period);
+    expect(result).toBeCloseTo(1234.5);
+  });
+
+  it('applies correct emission factors', async () => {
+    // Test factor selection
+  });
+
+  it('handles missing data gracefully', async () => {
+    // Test error handling
+  });
+});
+API Integration Tests
+// src/tests/api/data-collection.test.ts
+
+describe('POST /api/data/upload', () => {
+  it('uploads file successfully', async () => {
+    const response = await fetch('/api/data/upload', {
+      method: 'POST',
+      body: formData
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('triggers AI extraction', async () => {
+    // Test extraction pipeline
+  });
+});
+
+🎯 IMPLEMENTATION STRATEGY
+Phase Order (All Built, But Follow This Sequence Internally)
+	1	Database + Auth Enhancement
+	◦	Add all 30 tables
+	◦	Enhance user_profiles with roles
+	◦	Test RLS policies
+	2	Data Collection + Calculations
+	◦	Modules 2 + 3
+	◦	File upload → extraction → calculations
+	◦	Test end-to-end data flow
+	3	Compliance + Reports (Basic)
+	◦	Modules 8 + 7
+	◦	Compliance tracking
+	◦	Basic report generation (English only)
+	4	Arabic + Advanced Reports
+	◦	Module 12 (Arabic)
+	◦	Module 6 (Narrative intelligence)
+	◦	Report enhancements
+	5	Remaining Core Modules
+	◦	Modules 1, 4, 5, 9, 10, 11
+	◦	Onboarding, governance, materiality, assurance, targets, benchmarks
+	6	Pro + Enterprise Features
+	◦	Supplier portal
+	◦	API integrations (QBO + Zoho)
+	◦	Multi-tenant features
+	7	Testing + Polish
+	◦	Unit tests
+	◦	API tests
+	◦	E2E tests
+	◦	UI polish
+
+🚀 SUCCESS CRITERIA
+After implementation, verify:
+✅ User can signup → onboard → upload data → see calculations → generate report → download PDF ✅ Arabic version generates correctly with RTL layout ✅ QuickBooks integration syncs data ✅ Compliance dashboard shows accurate status ✅ Reports match ISSB/GRI requirements ✅ All 89 API endpoints working ✅ All 28 tables have correct data ✅ RLS policies prevent cross-org access ✅ Audit log captures all changes
+
+⚠️ CRITICAL REMINDERS
+	1	DO NOT DELETE EXISTING FRAMEWORK INTELLIGENCE CODE - It works perfectly
+	2	REUSE existing Groq integration - Don't rebuild AI layer from scratch
+	3	REUSE existing UI components - Build on design system
+	4	TEST incrementally - Don't build everything then test
+	5	ADD tables, don't modify existing - Safe migrations
+	6	KEEP existing admin pages - Framework management works
+
+📝 FINAL CHECKLIST
+Before marking complete:
+	•	[ ] All 30 tables created
+	•	[ ] All 89 API endpoints functional
+	•	[ ] All 12 core modules working
+	•	[ ] Data flow: upload → extract → calculate → comply → report → export
+	•	[ ] Arabic support fully functional
+	•	[ ] QBO + Zoho Books integration working
+	•	[ ] 5 industry presets loaded
+	•	[ ] Narrative intelligence learning from samples
+	•	[ ] Compliance gaps generating correctly
+	•	[ ] Reports export to PDF/Word
+	•	[ ] Assurance packs generating
+	•	[ ] RLS policies tested
+	•	[ ] Audit logging working
+
+This is the complete implementation specification. Begin with database migrations, then services, then UI. Test each module before moving to next.
+ESTIMATED BUILD TIME: 150-200 hours for full implementation
+Build incrementally. Deploy incrementally. Test continuously.
+🚀 START BUILDING

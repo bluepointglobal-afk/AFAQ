@@ -1,0 +1,1139 @@
+MISSION: Transform AFAQ v2 into a visually stunning, ultra-modern enterprise SaaS platform with Big4-caliber design quality. This is a pure UI/UX redesign - keep all functionality and backend logic identical, only upgrade the visual design, animations, and user experience.
+
+TARGET AESTHETIC: 
+- Modern enterprise SaaS (think: Linear, Vercel, Stripe Dashboard)
+- Professional yet approachable
+- Data-rich but clean
+- Trustworthy for C-suite executives in GCC/MENA
+- "Wow factor" on first impression
+- Smooth, polished, premium feel
+
+DESIGN PHILOSOPHY:
+We're competing with Big4 consulting firms (Deloitte, KPMG, PwC, EY). The UI must convey:
+✓ Enterprise credibility
+✓ Technical sophistication  
+✓ Data intelligence
+✓ Modern innovation
+✓ Professional polish
+✓ GCC/MENA cultural appropriateness (conservative, trustworthy)
+
+═══════════════════════════════════════════════════════════════
+PART 1: DESIGN SYSTEM FOUNDATION
+═══════════════════════════════════════════════════════════════
+
+Update `tailwind.config.ts` with this modern design system:
+
+COLOR PALETTE:
+```typescript
+colors: {
+  // Brand colors (sophisticated, trustworthy)
+  brand: {
+    50: '#f0f9ff',   // Ice blue
+    100: '#e0f2fe',
+    200: '#bae6fd',
+    300: '#7dd3fc',
+    400: '#38bdf8',
+    500: '#0ea5e9',  // Primary brand blue
+    600: '#0284c7',  // Hover state
+    700: '#0369a1',
+    800: '#075985',
+    900: '#0c4a6e',
+  },
+  
+  // Success (ESG green - nature, sustainability)
+  success: {
+    50: '#f0fdf4',
+    500: '#10b981',
+    600: '#059669',
+  },
+  
+  // Warning (amber - attention without alarm)
+  warning: {
+    50: '#fffbeb',
+    500: '#f59e0b',
+    600: '#d97706',
+  },
+  
+  // Danger (red - errors, critical issues)
+  danger: {
+    50: '#fef2f2',
+    500: '#ef4444',
+    600: '#dc2626',
+  },
+  
+  // Neutrals (sophisticated grays)
+  gray: {
+    50: '#fafafa',
+    100: '#f5f5f5',
+    200: '#e5e5e5',
+    300: '#d4d4d4',
+    400: '#a3a3a3',
+    500: '#737373',
+    600: '#525252',
+    700: '#404040',
+    800: '#262626',
+    900: '#171717',
+    950: '#0a0a0a',
+  },
+  
+  // Glassmorphism backgrounds
+  glass: {
+    white: 'rgba(255, 255, 255, 0.7)',
+    dark: 'rgba(0, 0, 0, 0.4)',
+  },
+}
+```
+
+TYPOGRAPHY:
+```typescript
+fontFamily: {
+  sans: ['Inter var', 'system-ui', 'sans-serif'],
+  display: ['Cal Sans', 'Inter var', 'sans-serif'], // For headlines
+  mono: ['JetBrains Mono', 'Menlo', 'monospace'],
+},
+fontSize: {
+  'xs': ['0.75rem', { lineHeight: '1rem' }],
+  'sm': ['0.875rem', { lineHeight: '1.25rem' }],
+  'base': ['1rem', { lineHeight: '1.5rem' }],
+  'lg': ['1.125rem', { lineHeight: '1.75rem' }],
+  'xl': ['1.25rem', { lineHeight: '1.75rem' }],
+  '2xl': ['1.5rem', { lineHeight: '2rem' }],
+  '3xl': ['1.875rem', { lineHeight: '2.25rem' }],
+  '4xl': ['2.25rem', { lineHeight: '2.5rem' }],
+  '5xl': ['3rem', { lineHeight: '1' }],
+  '6xl': ['3.75rem', { lineHeight: '1' }],
+  '7xl': ['4.5rem', { lineHeight: '1' }],
+}
+```
+
+SPACING & BORDERS:
+```typescript
+borderRadius: {
+  'none': '0',
+  'sm': '0.25rem',
+  'md': '0.5rem',
+  'lg': '0.75rem',
+  'xl': '1rem',
+  '2xl': '1.5rem',
+  '3xl': '2rem',
+  'full': '9999px',
+},
+boxShadow: {
+  'sm': '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+  'md': '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+  'lg': '0 10px 15px -3px rgb(0 0 0 / 0.1)',
+  'xl': '0 20px 25px -5px rgb(0 0 0 / 0.1)',
+  '2xl': '0 25px 50px -12px rgb(0 0 0 / 0.25)',
+  'glow': '0 0 20px rgb(14 165 233 / 0.3)', // Brand glow
+  'glow-success': '0 0 20px rgb(16 185 129 / 0.3)',
+  'inner': 'inset 0 2px 4px 0 rgb(0 0 0 / 0.05)',
+}
+```
+
+ANIMATIONS:
+```typescript
+animation: {
+  'fade-in': 'fadeIn 0.5s ease-in-out',
+  'slide-up': 'slideUp 0.5s ease-out',
+  'slide-down': 'slideDown 0.5s ease-out',
+  'scale-in': 'scaleIn 0.3s ease-out',
+  'shimmer': 'shimmer 2s linear infinite',
+  'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+  'gradient': 'gradient 8s ease infinite',
+},
+keyframes: {
+  fadeIn: {
+    '0%': { opacity: '0' },
+    '100%': { opacity: '1' },
+  },
+  slideUp: {
+    '0%': { transform: 'translateY(20px)', opacity: '0' },
+    '100%': { transform: 'translateY(0)', opacity: '1' },
+  },
+  slideDown: {
+    '0%': { transform: 'translateY(-20px)', opacity: '0' },
+    '100%': { transform: 'translateY(0)', opacity: '1' },
+  },
+  scaleIn: {
+    '0%': { transform: 'scale(0.9)', opacity: '0' },
+    '100%': { transform: 'scale(1)', opacity: '1' },
+  },
+  shimmer: {
+    '0%': { backgroundPosition: '-200% 0' },
+    '100%': { backgroundPosition: '200% 0' },
+  },
+  gradient: {
+    '0%, 100%': { backgroundPosition: '0% 50%' },
+    '50%': { backgroundPosition: '100% 50%' },
+  },
+}
+```
+
+═══════════════════════════════════════════════════════════════
+PART 2: COMPONENT LIBRARY UPGRADES
+═══════════════════════════════════════════════════════════════
+
+Upgrade ALL shadcn/ui components with modern styling:
+
+BUTTON VARIANTS:
+```typescript
+// Primary button with gradient + glow
+className="bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-600 hover:to-brand-700 
+  text-white shadow-lg shadow-brand-500/50 hover:shadow-xl hover:shadow-brand-600/50 
+  transition-all duration-300 ease-out hover:scale-105 active:scale-95
+  rounded-xl px-6 py-3 font-semibold"
+
+// Secondary button with glass effect
+className="bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 
+  text-gray-900 dark:text-white shadow-lg transition-all duration-300
+  rounded-xl px-6 py-3 font-semibold"
+
+// Ghost button
+className="hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300
+  transition-all duration-200 rounded-xl px-6 py-3 font-semibold"
+```
+
+CARD VARIANTS:
+```typescript
+// Standard card with subtle shadow
+className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 
+  dark:border-gray-800 hover:shadow-md transition-all duration-300"
+
+// Glass card (for overlays, modals)
+className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl rounded-2xl 
+  shadow-xl border border-white/20 dark:border-gray-700/50"
+
+// Gradient card (for highlighting key metrics)
+className="bg-gradient-to-br from-brand-500 to-brand-600 text-white rounded-2xl 
+  shadow-xl shadow-brand-500/30 p-6"
+
+// Interactive card (hoverable, clickable)
+className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 
+  dark:border-gray-800 hover:shadow-xl hover:scale-105 hover:border-brand-500
+  transition-all duration-300 cursor-pointer"
+```
+
+INPUT FIELDS:
+```typescript
+className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700
+  bg-white dark:bg-gray-900 text-gray-900 dark:text-white
+  focus:ring-2 focus:ring-brand-500 focus:border-transparent
+  transition-all duration-200
+  placeholder:text-gray-400"
+```
+
+BADGES:
+```typescript
+// Status badge with icon
+<span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full 
+  bg-success-50 text-success-700 dark:bg-success-900/20 dark:text-success-400
+  text-xs font-semibold">
+  <CheckCircle className="w-3 h-3" />
+  Active
+</span>
+
+// Metric badge with animation
+<span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full
+  bg-gradient-to-r from-brand-500 to-brand-600 text-white
+  text-xs font-semibold shadow-lg shadow-brand-500/30
+  animate-pulse-slow">
+  67% Complete
+</span>
+```
+
+═══════════════════════════════════════════════════════════════
+PART 3: LAYOUT & NAVIGATION REDESIGN
+═══════════════════════════════════════════════════════════════
+
+SIDEBAR (Left Navigation):
+Create: `src/components/layout/modern-sidebar.tsx`
+
+Features:
+- Fixed position, full height
+- Width: 280px (expanded), 80px (collapsed)
+- Glassmorphism background: backdrop-blur-xl with subtle gradient
+- Logo at top with smooth fade-in animation
+- Navigation items with:
+  * Icons (Lucide React)
+  * Active state: gradient background + glow
+  * Hover: scale transform + background change
+  * Badge for counts/notifications
+- Collapse/expand button at bottom
+- User profile section at bottom with avatar
+- Smooth transitions (duration-300)
+
+Example nav item:
+```tsx
+<Link 
+  href="/dashboard"
+  className={cn(
+    "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200",
+    isActive 
+      ? "bg-gradient-to-r from-brand-500 to-brand-600 text-white shadow-lg shadow-brand-500/50" 
+      : "hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
+  )}
+>
+  <LayoutDashboard className="w-5 h-5" />
+  <span className="font-medium">Dashboard</span>
+  {count > 0 && (
+    <span className="ml-auto bg-white/20 text-xs px-2 py-0.5 rounded-full">
+      {count}
+    </span>
+  )}
+</Link>
+```
+
+HEADER (Top Bar):
+Create: `src/components/layout/modern-header.tsx`
+
+Features:
+- Fixed position, full width
+- Height: 64px
+- Glass effect: bg-white/80 backdrop-blur-md
+- Shadow on scroll
+- Contains:
+  * Breadcrumb navigation (left)
+  * Search bar (center) - with Cmd+K shortcut
+  * Quick actions (right): Notifications, Settings, Profile
+- Search bar design:
+  * Rounded-xl, border-gray-200
+  * Icon on left
+  * Placeholder: "Search frameworks, requirements..."
+  * Cmd+K badge on right
+  * Focus: ring-2 ring-brand-500
+
+MAIN CONTENT AREA:
+```tsx
+<main className="ml-280 p-8 min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 
+  dark:from-gray-950 dark:to-gray-900">
+  {children}
+</main>
+```
+
+Background patterns:
+- Subtle dot grid pattern
+- Or: radial gradient mesh
+- Or: animated gradient blobs (CSS)
+
+═══════════════════════════════════════════════════════════════
+PART 4: DASHBOARD REDESIGN (The Wow Moment)
+═══════════════════════════════════════════════════════════════
+
+File: `src/app/(dashboard)/page.tsx`
+
+HERO SECTION:
+```tsx
+<section className="mb-8 relative overflow-hidden">
+  {/* Animated background gradient */}
+  <div className="absolute inset-0 bg-gradient-to-br from-brand-500/10 via-purple-500/10 to-pink-500/10 animate-gradient" />
+  
+  <div className="relative z-10 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl 
+    rounded-3xl p-8 border border-white/20 shadow-2xl">
+    {/* Welcome message */}
+    <div className="flex items-center justify-between mb-6">
+      <div>
+        <h1 className="text-4xl font-display font-bold bg-gradient-to-r from-brand-600 to-brand-800 
+          bg-clip-text text-transparent mb-2">
+          Welcome back, {userName}
+        </h1>
+        <p className="text-gray-600 dark:text-gray-400 text-lg">
+          {companyName} • ESG Reporting Dashboard
+        </p>
+      </div>
+      
+      {/* Quick action button */}
+      <Button className="bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-600 
+        hover:to-brand-700 text-white shadow-xl shadow-brand-500/50 hover:shadow-2xl 
+        hover:scale-105 transition-all duration-300 rounded-xl px-8 py-6 text-lg font-semibold">
+        <Plus className="w-5 h-5 mr-2" />
+        New Report
+      </Button>
+    </div>
+    
+    {/* Key metrics row */}
+    <div className="grid grid-cols-4 gap-4">
+      {/* Each metric card */}
+      <div className="bg-gradient-to-br from-success-500 to-success-600 text-white 
+        rounded-2xl p-6 shadow-xl shadow-success-500/30 transform hover:scale-105 
+        transition-all duration-300">
+        <div className="flex items-center justify-between mb-3">
+          <CheckCircle className="w-8 h-8" />
+          <span className="text-success-100 text-sm font-semibold">GRI</span>
+        </div>
+        <div className="text-3xl font-bold mb-1">89%</div>
+        <div className="text-success-100 text-sm">Compliance</div>
+        {/* Mini sparkline chart */}
+        <div className="mt-3 h-8">
+          <Sparkline data={[65, 70, 75, 80, 85, 89]} />
+        </div>
+      </div>
+      
+      {/* Repeat for other metrics: TCFD (78%), Saudi CMA (94%), Vision 2030 (72%) */}
+    </div>
+  </div>
+</section>
+```
+
+COMPLIANCE OVERVIEW:
+```tsx
+<section className="grid grid-cols-3 gap-6 mb-8">
+  {/* Progress ring chart card */}
+  <Card className="col-span-2 bg-white dark:bg-gray-900 rounded-2xl shadow-lg p-8">
+    <div className="flex items-center justify-between mb-6">
+      <h2 className="text-2xl font-display font-bold">Overall Compliance</h2>
+      <Select>
+        <SelectTrigger className="w-32 rounded-xl">
+          <SelectValue placeholder="2024" />
+        </SelectTrigger>
+      </Select>
+    </div>
+    
+    {/* Large circular progress chart */}
+    <div className="flex items-center justify-center py-8">
+      <CircularProgress 
+        percentage={81} 
+        size={240}
+        strokeWidth={20}
+        gradient
+      />
+    </div>
+    
+    <div className="text-center mt-6">
+      <div className="text-5xl font-bold bg-gradient-to-r from-brand-600 to-brand-800 
+        bg-clip-text text-transparent mb-2">
+        81%
+      </div>
+      <p className="text-gray-600 dark:text-gray-400">
+        Across all frameworks
+      </p>
+    </div>
+  </Card>
+  
+  {/* Action cards sidebar */}
+  <Card className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg p-6">
+    <h3 className="text-lg font-semibold mb-4">Priority Actions</h3>
+    <div className="space-y-3">
+      {/* Action item with priority badge */}
+      <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 
+        dark:hover:bg-gray-800 transition-all cursor-pointer">
+        <div className="w-2 h-2 rounded-full bg-danger-500 mt-2 animate-pulse" />
+        <div className="flex-1">
+          <div className="font-medium text-sm mb-1">Upload Scope 3 Data</div>
+          <div className="text-xs text-gray-500">TCFD requirement</div>
+        </div>
+        <Badge variant="destructive">Critical</Badge>
+      </div>
+      
+      {/* More action items */}
+    </div>
+  </Card>
+</section>
+```
+
+FRAMEWORK STATUS CARDS:
+```tsx
+<section className="mb-8">
+  <h2 className="text-2xl font-display font-bold mb-6">Framework Status</h2>
+  
+  <div className="grid grid-cols-4 gap-4">
+    {frameworks.map(framework => (
+      <Card key={framework.id} 
+        className="group bg-white dark:bg-gray-900 rounded-2xl shadow-lg 
+        hover:shadow-2xl hover:scale-105 transition-all duration-300 
+        border-2 border-transparent hover:border-brand-500 cursor-pointer p-6">
+        
+        {/* Framework icon/logo */}
+        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 
+          flex items-center justify-center mb-4 shadow-lg shadow-brand-500/30
+          group-hover:scale-110 transition-transform duration-300">
+          <FileText className="w-6 h-6 text-white" />
+        </div>
+        
+        {/* Framework name */}
+        <h3 className="font-semibold text-lg mb-2">{framework.name}</h3>
+        
+        {/* Progress bar */}
+        <div className="mb-3">
+          <div className="flex items-center justify-between text-sm mb-2">
+            <span className="text-gray-600 dark:text-gray-400">Progress</span>
+            <span className="font-semibold">{framework.progress}%</span>
+          </div>
+          <div className="h-2 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-gradient-to-r from-brand-500 to-brand-600 
+              rounded-full transition-all duration-500"
+              style={{ width: `${framework.progress}%` }}
+            />
+          </div>
+        </div>
+        
+        {/* Stats row */}
+        <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400">
+          <span>{framework.completed}/{framework.total} indicators</span>
+          <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+        </div>
+      </Card>
+    ))}
+  </div>
+</section>
+```
+
+RECENT ACTIVITY TIMELINE:
+```tsx
+<section>
+  <h2 className="text-2xl font-display font-bold mb-6">Recent Activity</h2>
+  
+  <Card className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg p-8">
+    <div className="space-y-6">
+      {activities.map((activity, idx) => (
+        <div key={idx} className="flex gap-4 relative">
+          {/* Timeline line */}
+          {idx !== activities.length - 1 && (
+            <div className="absolute left-5 top-10 w-px h-full bg-gradient-to-b 
+              from-brand-500 to-transparent" />
+          )}
+          
+          {/* Icon bubble */}
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-brand-600 
+            flex items-center justify-center shadow-lg shadow-brand-500/30 z-10">
+            <Upload className="w-5 h-5 text-white" />
+          </div>
+          
+          {/* Activity content */}
+          <div className="flex-1 bg-gray-50 dark:bg-gray-800 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="font-semibold">{activity.title}</h4>
+              <span className="text-xs text-gray-500">{activity.time}</span>
+            </div>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              {activity.description}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  </Card>
+</section>
+```
+
+═══════════════════════════════════════════════════════════════
+PART 5: DATA VISUALIZATION COMPONENTS
+═══════════════════════════════════════════════════════════════
+
+Install chart library:
+```bash
+npm install recharts
+```
+
+CIRCULAR PROGRESS:
+Create: `src/components/charts/circular-progress.tsx`
+
+Features:
+- Large circular progress ring
+- Gradient stroke (brand colors)
+- Animated on mount (0 → target percentage)
+- Center text (large percentage number)
+- Glow effect on hover
+
+SPARKLINE CHART:
+Create: `src/components/charts/sparkline.tsx`
+
+Features:
+- Mini line chart (no axes, no labels)
+- Smooth curves
+- Gradient fill under line
+- Hover shows tooltip with value
+- Animate on mount
+
+BAR CHART:
+Create: `src/components/charts/bar-chart.tsx`
+
+Features:
+- Horizontal or vertical bars
+- Gradient bars (brand colors)
+- Rounded bar edges
+- Hover effects
+- Labels on hover
+- Animated bars (grow from 0)
+
+DONUT CHART:
+Create: `src/components/charts/donut-chart.tsx`
+
+Features:
+- Multi-segment donut
+- Each segment different color
+- Center displays total or selected value
+- Hover highlights segment
+- Legend below
+
+═══════════════════════════════════════════════════════════════
+PART 6: FRAMEWORK ADMIN UI REDESIGN
+═══════════════════════════════════════════════════════════════
+
+FILE: `src/app/(dashboard)/admin/frameworks/page.tsx`
+
+HEADER SECTION:
+```tsx
+<div className="mb-8">
+  {/* Page title with gradient */}
+  <h1 className="text-4xl font-display font-bold mb-2 bg-gradient-to-r from-brand-600 
+    to-brand-800 bg-clip-text text-transparent">
+    Framework Management
+  </h1>
+  <p className="text-gray-600 dark:text-gray-400 text-lg">
+    Manage ESG frameworks and compliance requirements
+  </p>
+  
+  {/* Stats row */}
+  <div className="grid grid-cols-4 gap-4 mt-6">
+    <StatCard 
+      title="Total Frameworks" 
+      value="12" 
+      change="+2 this month"
+      trend="up"
+      icon={Database}
+    />
+    <StatCard 
+      title="Requirements" 
+      value="2,847" 
+      change="+342 added"
+      trend="up"
+      icon={FileText}
+    />
+    <StatCard 
+      title="Active Mappings" 
+      value="1,234" 
+      change="89% coverage"
+      trend="neutral"
+      icon={GitBranch}
+    />
+    <StatCard 
+      title="Avg Quality" 
+      value="A-" 
+      change="98% complete"
+      trend="up"
+      icon={CheckCircle}
+    />
+  </div>
+</div>
+```
+
+FILTER & SEARCH BAR:
+```tsx
+<div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg p-6 mb-6">
+  <div className="flex items-center gap-4">
+    {/* Search */}
+    <div className="flex-1 relative">
+      <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+      <Input
+        placeholder="Search frameworks by name, code, or jurisdiction..."
+        className="pl-12 pr-4 py-3 rounded-xl border-gray-300 dark:border-gray-700
+        focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+      />
+    </div>
+    
+    {/* Jurisdiction filter */}
+    <Select>
+      <SelectTrigger className="w-48 rounded-xl">
+        <Globe className="w-4 h-4 mr-2" />
+        <SelectValue placeholder="All Jurisdictions" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All Jurisdictions</SelectItem>
+        <SelectItem value="global">Global</SelectItem>
+        <SelectItem value="saudi">Saudi Arabia</SelectItem>
+        <SelectItem value="uae">UAE</SelectItem>
+      </SelectContent>
+    </Select>
+    
+    {/* Type filter */}
+    <Select>
+      <SelectTrigger className="w-48 rounded-xl">
+        <Filter className="w-4 h-4 mr-2" />
+        <SelectValue placeholder="All Types" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All Types</SelectItem>
+        <SelectItem value="mandatory">Mandatory</SelectItem>
+        <SelectItem value="voluntary">Voluntary</SelectItem>
+        <SelectItem value="industry">Industry</SelectItem>
+      </SelectContent>
+    </Select>
+    
+    {/* Upload button */}
+    <Button className="bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-600 
+      hover:to-brand-700 text-white shadow-xl shadow-brand-500/50 hover:shadow-2xl 
+      hover:scale-105 transition-all duration-300 rounded-xl px-6 py-3">
+      <Upload className="w-4 h-4 mr-2" />
+      Upload Framework
+    </Button>
+  </div>
+</div>
+```
+
+FRAMEWORKS GRID:
+```tsx
+<div className="grid grid-cols-3 gap-6">
+  {frameworks.map(framework => (
+    <Card key={framework.id} 
+      className="group bg-white dark:bg-gray-900 rounded-2xl shadow-lg 
+      hover:shadow-2xl transition-all duration-300 overflow-hidden
+      border-2 border-transparent hover:border-brand-500">
+      
+      {/* Header with gradient background */}
+      <div className="h-32 bg-gradient-to-br from-brand-500 to-brand-600 relative">
+        {/* Animated mesh pattern */}
+        <div className="absolute inset-0 opacity-20">
+          <MeshGradient />
+        </div>
+        
+        {/* Framework badge */}
+        <div className="absolute top-4 right-4">
+          <Badge className="bg-white/20 backdrop-blur-md border-white/30 text-white">
+            {framework.type}
+          </Badge>
+        </div>
+        
+        {/* Framework icon */}
+        <div className="absolute -bottom-6 left-6 w-12 h-12 rounded-xl 
+          bg-white dark:bg-gray-900 shadow-xl flex items-center justify-center
+          border-4 border-white dark:border-gray-900">
+          <FileText className="w-6 h-6 text-brand-600" />
+        </div>
+      </div>
+      
+      {/* Content */}
+      <div className="p-6 pt-8">
+        <h3 className="text-xl font-bold mb-2">{framework.name}</h3>
+        <p className="text-sm text-gray-500 mb-4">{framework.jurisdiction}</p>
+        
+        {/* Stats grid */}
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+            <div className="text-2xl font-bold text-brand-600">{framework.requirements}</div>
+            <div className="text-xs text-gray-600 dark:text-gray-400">Requirements</div>
+          </div>
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+            <div className="text-2xl font-bold text-success-600">{framework.mappings}</div>
+            <div className="text-xs text-gray-600 dark:text-gray-400">Mappings</div>
+          </div>
+        </div>
+        
+        {/* Quality badge */}
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-sm text-gray-600 dark:text-gray-400">Quality:</span>
+          <Badge className={cn(
+            "font-bold",
+            framework.quality === 'A' && "bg-success-100 text-success-700",
+            framework.quality === 'B' && "bg-brand-100 text-brand-700",
+            framework.quality === 'C' && "bg-warning-100 text-warning-700",
+          )}>
+            {framework.quality}
+          </Badge>
+          <span className="text-sm text-gray-500 ml-auto">{framework.completeness}% complete</span>
+        </div>
+        
+        {/* Action buttons */}
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1 rounded-xl">
+            <Eye className="w-4 h-4 mr-2" />
+            View
+          </Button>
+          <Button variant="outline" className="flex-1 rounded-xl">
+            <Edit className="w-4 h-4 mr-2" />
+            Edit
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="rounded-xl">
+                <MoreVertical className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem>
+                <Download className="w-4 h-4 mr-2" />
+                Export
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <CheckCircle className="w-4 h-4 mr-2" />
+                Validate
+              </DropdownMenuItem>
+              <DropdownMenuItem className="text-danger-600">
+                <Trash className="w-4 h-4 mr-2" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </Card>
+  ))}
+</div>
+```
+
+═══════════════════════════════════════════════════════════════
+PART 7: UPLOAD PAGE REDESIGN
+═══════════════════════════════════════════════════════════════
+
+FILE: `src/app/(dashboard)/admin/frameworks/upload/page.tsx`
+
+DRAG-AND-DROP ZONE:
+```tsx
+<div className="max-w-4xl mx-auto">
+  {/* Hero section */}
+  <div className="text-center mb-8">
+    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl 
+      bg-gradient-to-br from-brand-500 to-brand-600 shadow-xl shadow-brand-500/30 mb-4">
+      <Upload className="w-8 h-8 text-white" />
+    </div>
+    <h1 className="text-3xl font-display font-bold mb-2">Upload Framework</h1>
+    <p className="text-gray-600 dark:text-gray-400">
+      AI will automatically extract and structure all requirements
+    </p>
+  </div>
+  
+  {/* Upload card */}
+  <Card className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl p-8 mb-8">
+    {/* Dropzone */}
+    <div 
+      className={cn(
+        "border-2 border-dashed rounded-2xl p-12 text-center transition-all duration-300",
+        isDragging 
+          ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20 scale-105" 
+          : "border-gray-300 dark:border-gray-700 hover:border-brand-400"
+      )}
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+    >
+      {!file ? (
+        <>
+          <FileText className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+          <h3 className="text-xl font-semibold mb-2">Drop your framework PDF here</h3>
+          <p className="text-gray-500 mb-4">or click to browse</p>
+          <Button variant="outline" className="rounded-xl">
+            Browse Files
+          </Button>
+          <p className="text-xs text-gray-400 mt-4">
+            Supports PDF files up to 50MB
+          </p>
+        </>
+      ) : (
+        <>
+          <CheckCircle className="w-16 h-16 mx-auto mb-4 text-success-600" />
+          <h3 className="text-xl font-semibold mb-2">{file.name}</h3>
+          <p className="text-gray-500 mb-4">
+            {(file.size / 1024 / 1024).toFixed(2)} MB • Ready to upload
+          </p>
+          <Button variant="outline" onClick={() => setFile(null)} className="rounded-xl">
+            Choose Different File
+          </Button>
+        </>
+      )}
+    </div>
+    
+    {/* Form fields */}
+    <div className="space-y-6 mb-8">
+      <div>
+        <Label className="text-sm font-semibold mb-2 block">Framework Name *</Label>
+        <Input
+          placeholder="e.g., GRI Standards 2021"
+          className="rounded-xl border-gray-300 dark:border-gray-700"
+        />
+      </div>
+      
+      <div>
+        <Label className="text-sm font-semibold mb-2 block">Jurisdiction</Label>
+        <Select>
+          <SelectTrigger className="rounded-xl">
+            <SelectValue placeholder="Select jurisdiction" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="global">Global</SelectItem>
+            <SelectItem value="saudi">Saudi Arabia</SelectItem>
+            <SelectItem value="uae">UAE</SelectItem>
+            {/* More options */}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+    
+    {/* Upload button */}
+    <Button 
+      className="w-full bg-gradient-to-r from-brand-500 to-brand-600 
+      hover:from-brand-600 hover:to-brand-700 text-white shadow-xl 
+      shadow-brand-500/50 hover:shadow-2xl hover:scale-105 
+      transition-all duration-300 rounded-xl py-6 text-lg font-semibold"
+      disabled={!file || !frameworkName || loading}
+    >
+      {loading ? (
+        <>
+          <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+          Processing... (2-3 minutes)
+        </>
+      ) : (
+        <>
+          <Sparkles className="w-5 h-5 mr-2" />
+          Ingest Framework with AI
+        </>
+      )}
+    </Button>
+  </Card>
+  
+  {/* Processing steps (when loading) */}
+  {loading && (
+    <Card className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg p-8">
+      <h3 className="text-xl font-semibold mb-6">Processing Steps</h3>
+      <div className="space-y-4">
+        {steps.map((step, idx) => (
+          <div key={idx} className="flex items-center gap-4">
+            {step.status === 'complete' ? (
+              <CheckCircle className="w-6 h-6 text-success-600" />
+            ) : step.status === 'current' ? (
+              <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+            ) : (
+              <Circle className="w-6 h-6 text-gray-300" />
+            )}
+            <div className="flex-1">
+              <div className="font-medium">{step.title}</div>
+              <div className="text-sm text-gray-500">{step.description}</div>
+            </div>
+            {step.status === 'complete' && (
+              <span className="text-sm text-success-600">{step.duration}</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )}
+</div>
+```
+
+═══════════════════════════════════════════════════════════════
+PART 8: MICRO-INTERACTIONS & ANIMATIONS
+═══════════════════════════════════════════════════════════════
+
+Add these throughout the app:
+
+HOVER EFFECTS:
+- All cards: hover:scale-105 transition-transform
+- All buttons: hover:shadow-xl active:scale-95
+- Nav items: hover slide-right animation
+
+LOADING STATES:
+- Skeleton screens (shimmer effect)
+- Progress bars with gradient animation
+- Spinners with brand colors
+
+TRANSITIONS:
+- Page transitions: fade + slide
+- Modal entrances: scale + fade
+- Toast notifications: slide from bottom
+
+EMPTY STATES:
+- Illustrations (use Lucide icons creatively)
+- Encouraging copy
+- Call-to-action button
+
+SUCCESS STATES:
+- Confetti animation (use canvas-confetti)
+- Green checkmark with bounce
+- Success toast with icon
+
+═══════════════════════════════════════════════════════════════
+PART 9: VALIDATION DASHBOARD REDESIGN
+═══════════════════════════════════════════════════════════════
+
+FILE: `src/app/(dashboard)/admin/frameworks/validation/page.tsx`
+
+OVERVIEW CARDS:
+```tsx
+<div className="grid grid-cols-4 gap-6 mb-8">
+  <Card className="bg-gradient-to-br from-success-500 to-success-600 text-white 
+    rounded-2xl shadow-xl shadow-success-500/30 p-6">
+    <div className="flex items-center justify-between mb-4">
+      <Award className="w-8 h-8" />
+      <Badge className="bg-white/20 backdrop-blur-md border-white/30">Grade A</Badge>
+    </div>
+    <div className="text-4xl font-bold mb-1">8</div>
+    <div className="text-success-100">Excellent Quality</div>
+  </Card>
+  
+  {/* Similar cards for B, C, D grades with different colors */}
+</div>
+```
+
+QUALITY SCORE TABLE:
+```tsx
+<Card className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg">
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Framework</TableHead>
+        <TableHead>Requirements</TableHead>
+        <TableHead>Completeness</TableHead>
+        <TableHead>Quality</TableHead>
+        <TableHead>Issues</TableHead>
+        <TableHead>Actions</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {frameworks.map(fw => (
+        <TableRow key={fw.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+          <TableCell>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-brand-100 dark:bg-brand-900 
+                flex items-center justify-center">
+                <FileText className="w-5 h-5 text-brand-600" />
+              </div>
+              <div>
+                <div className="font-semibold">{fw.name}</div>
+                <div className="text-sm text-gray-500">{fw.jurisdiction}</div>
+              </div>
+            </div>
+          </TableCell>
+          
+          <TableCell>
+            <span className="font-mono text-sm">{fw.requirements}</span>
+          </TableCell>
+          
+          <TableCell>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 h-2 bg-gray-200 dark:bg-gray-800 rounded-full 
+                overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-brand-500 to-brand-600"
+                  style={{ width: `${fw.completeness}%` }}
+                />
+              </div>
+              <span className="text-sm font-semibold">{fw.completeness}%</span>
+            </div>
+          </TableCell>
+          
+          <TableCell>
+            <Badge className={cn(
+              "font-bold text-sm",
+              fw.grade === 'A' && "bg-success-100 text-success-700",
+              fw.grade === 'B' && "bg-brand-100 text-brand-700",
+              fw.grade === 'C' && "bg-warning-100 text-warning-700",
+              fw.grade === 'D' && "bg-danger-100 text-danger-700",
+            )}>
+              {fw.grade}
+            </Badge>
+          </TableCell>
+          
+          <TableCell>
+            {fw.issues > 0 ? (
+              <Badge variant="destructive">{fw.issues} issues</Badge>
+            ) : (
+              <Badge variant="outline">
+                <CheckCircle className="w-3 h-3 mr-1" />
+                Clean
+              </Badge>
+            )}
+          </TableCell>
+          
+          <TableCell>
+            <Button variant="ghost" size="sm" className="rounded-lg">
+              View Report
+              <ArrowRight className="w-4 h-4 ml-1" />
+            </Button>
+          </TableCell>
+        </TableRow>
+      ))}
+    </TableBody>
+  </Table>
+</Card>
+```
+
+═══════════════════════════════════════════════════════════════
+PART 10: RESPONSIVE DESIGN
+═══════════════════════════════════════════════════════════════
+
+Ensure all components are mobile-responsive:
+
+BREAKPOINTS:
+- sm: 640px (mobile)
+- md: 768px (tablet)
+- lg: 1024px (desktop)
+- xl: 1280px (large desktop)
+
+MOBILE ADAPTATIONS:
+- Sidebar: Collapses to overlay drawer
+- Grid layouts: Stack on mobile (grid-cols-1 sm:grid-cols-2 lg:grid-cols-4)
+- Tables: Horizontal scroll or card view
+- Charts: Adjust size, hide labels if needed
+- Padding: Reduce on mobile (p-8 → p-4)
+
+═══════════════════════════════════════════════════════════════
+PART 11: DARK MODE
+═══════════════════════════════════════════════════════════════
+
+All components must support dark mode:
+
+DARK MODE CLASSES:
+- Background: dark:bg-gray-900
+- Text: dark:text-white, dark:text-gray-400
+- Borders: dark:border-gray-800
+- Cards: dark:bg-gray-900
+- Inputs: dark:bg-gray-800 dark:border-gray-700
+
+DARK MODE TOGGLE:
+Add to header with smooth transition:
+```tsx
+<Button 
+  variant="ghost" 
+  size="icon" 
+  onClick={toggleTheme}
+  className="rounded-xl"
+>
+  {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+</Button>
+```
+
+═══════════════════════════════════════════════════════════════
+CRITICAL REQUIREMENTS
+═══════════════════════════════════════════════════════════════
+
+1. PERFORMANCE:
+   - Use React.memo for expensive components
+   - Lazy load images
+   - Code split routes
+   - Optimize animations (use transform/opacity)
+
+2. ACCESSIBILITY:
+   - Proper ARIA labels
+   - Keyboard navigation
+   - Focus states
+   - Color contrast ratios (WCAG AA)
+
+3. CONSISTENCY:
+   - Use design tokens (Tailwind config)
+   - Follow spacing scale (4px, 8px, 16px, 24px, 32px)
+   - Consistent border radius (rounded-xl everywhere)
+   - Same shadow levels
+
+4. PROFESSIONAL POLISH:
+   - No lorem ipsum
+   - Real data examples
+   - Professional copy
+   - Proper loading states
+   - Error states
+
+═══════════════════════════════════════════════════════════════
+SUCCESS CRITERIA
+═══════════════════════════════════════════════════════════════
+
+The UI redesign is complete when:
+✅ First impression is "wow, this is beautiful"
+✅ Feels as polished as Linear, Vercel, or Stripe
+✅ Every interaction has smooth animation
+✅ Data is presented clearly and beautifully
+✅ Navigation is intuitive
+✅ Loading states are elegant
+✅ Dark mode is flawless
+✅ Mobile experience is excellent
+✅ Professional enough for C-suite presentations
+✅ Design conveys "enterprise credibility"
+
+Ready? Transform AFAQ into a visually stunning platform worthy of competing with Big4.

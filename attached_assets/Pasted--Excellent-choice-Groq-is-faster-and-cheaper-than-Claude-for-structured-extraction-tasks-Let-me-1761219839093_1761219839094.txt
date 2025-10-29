@@ -1,0 +1,745 @@
+**Excellent choice! Groq is faster and cheaper than Claude for structured extraction tasks.** Let me give you a comprehensive Replit Agent prompt.
+
+---
+
+## 🚀 COMPLETE REPLIT AGENT PROMPT
+
+```
+BUILD: AFAQ Framework Ingestion System with Groq AI
+
+MISSION: Create a complete framework management system that allows admins to upload ESG framework PDFs (GRI, TCFD, Saudi Tadawul, UAE regulations, etc.), automatically extract requirements using Groq AI, and manage them with full CRUD operations.
+
+TECH STACK:
+- Frontend: Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui
+- Backend: Supabase (PostgreSQL, Storage, Auth)
+- AI: Groq API (llama-3.1-70b-versatile model for extraction)
+- PDF Processing: pdf-parse library
+
+PROJECT CONTEXT:
+This is part of AFAQ v2 - an ESG reporting platform for GCC/MENA companies. The framework system is the "brain" - it stores all compliance requirements from different countries and automatically determines which frameworks apply to each company based on their industry, country, and size.
+
+DATABASE SCHEMA (already exists in Supabase):
+
+```sql
+-- Framework Master Table
+CREATE TABLE frameworks_master (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  framework_code TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT,
+  jurisdiction TEXT,
+  framework_type TEXT CHECK (framework_type IN ('Mandatory', 'Voluntary', 'Industry')),
+  applicability_rules JSONB,
+  status TEXT DEFAULT 'active',
+  effective_date DATE,
+  description TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Framework Requirements Table
+CREATE TABLE frameworks_requirements (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  framework_id UUID REFERENCES frameworks_master(id) ON DELETE CASCADE,
+  requirement_code TEXT NOT NULL,
+  category TEXT CHECK (category IN ('Environmental', 'Social', 'Governance')),
+  title TEXT NOT NULL,
+  description TEXT,
+  guidance_text TEXT,
+  data_requirements JSONB,
+  mandatory BOOLEAN DEFAULT true,
+  disclosure_level TEXT CHECK (disclosure_level IN ('Brief', 'Detailed', 'Comprehensive')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(framework_id, requirement_code)
+);
+
+-- Framework Mappings Table (cross-framework intelligence)
+CREATE TABLE frameworks_mappings (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  source_metric_name TEXT NOT NULL,
+  target_framework_id UUID REFERENCES frameworks_master(id) ON DELETE CASCADE,
+  target_requirement_code TEXT,
+  transformation_logic JSONB,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Industry Contexts Table
+CREATE TABLE industry_contexts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  industry TEXT NOT NULL,
+  sub_sector TEXT,
+  region TEXT,
+  typical_material_topics JSONB,
+  common_metrics JSONB,
+  calculation_methodologies JSONB,
+  emission_factors JSONB,
+  benchmark_data JSONB,
+  regulatory_notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+FILE STRUCTURE TO CREATE:
+
+```
+src/
+├── lib/
+│   ├── ai/
+│   │   └── groq.ts                    (Groq API client)
+│   └── framework-parser/
+│       ├── pdf-extractor.ts           (Extract text from PDF)
+│       ├── parser.ts                  (AI-powered parsing with Groq)
+│       ├── importer.ts                (Import to database)
+│       ├── mapper.ts                  (Generate cross-framework mappings)
+│       └── validator.ts               (Data quality validation)
+├── app/
+│   └── api/
+│       └── admin/
+│           └── frameworks/
+│               ├── ingest/route.ts         (Upload & ingest PDF)
+│               ├── list/route.ts           (List all frameworks)
+│               ├── [id]/route.ts           (Get/Update/Delete framework)
+│               ├── [id]/requirements/route.ts  (Get/Update requirements)
+│               ├── [id]/export/route.ts    (Export as JSON)
+│               ├── [id]/validate/route.ts  (Validation report)
+│               └── mappings/route.ts       (Get mappings)
+├── app/(dashboard)/admin/frameworks/
+│   ├── page.tsx                       (Main list view)
+│   ├── upload/page.tsx                (Upload new framework)
+│   ├── [id]/page.tsx                  (View/Edit framework)
+│   ├── [id]/requirements/page.tsx     (Edit requirements)
+│   └── validation/page.tsx            (Validation dashboard)
+└── components/
+    └── admin/
+        ├── framework-card.tsx
+        ├── framework-list.tsx
+        ├── requirement-editor.tsx
+        ├── validation-report.tsx
+        └── export-button.tsx
+```
+
+IMPLEMENTATION REQUIREMENTS:
+
+═══════════════════════════════════════════════════════════════
+PART 1: GROQ AI INTEGRATION
+═══════════════════════════════════════════════════════════════
+
+File: src/lib/ai/groq.ts
+
+Create a Groq API client that:
+- Uses the Groq SDK (install: npm install groq-sdk)
+- Model: llama-3.1-70b-versatile (best for structured extraction)
+- Temperature: 0.1 (for consistency)
+- Exports a `callGroq(prompt: string)` function
+
+Environment variable needed: GROQ_API_KEY
+
+═══════════════════════════════════════════════════════════════
+PART 2: PDF TEXT EXTRACTION
+═══════════════════════════════════════════════════════════════
+
+File: src/lib/framework-parser/pdf-extractor.ts
+
+Create a function that:
+- Takes: Buffer (from uploaded file) or string (file path/URL)
+- Uses: pdf-parse library (install: npm install pdf-parse @types/pdf-parse)
+- Returns: Extracted text string
+- Handles: Large PDFs (truncate if >100 pages to avoid token limits)
+
+═══════════════════════════════════════════════════════════════
+PART 3: AI FRAMEWORK PARSER
+═══════════════════════════════════════════════════════════════
+
+File: src/lib/framework-parser/parser.ts
+
+Create a function `parseFrameworkDocument(pdfText, frameworkName, jurisdiction?)` that:
+
+1. Sends PDF text to Groq with this prompt structure:
+
+"""
+You are an ESG framework expert. Extract ALL requirements from this document.
+
+DOCUMENT: {frameworkName}
+JURISDICTION: {jurisdiction}
+
+TEXT:
+{pdfText}
+
+Extract in this EXACT JSON format:
+
+{
+  "framework_code": "string (e.g., 'GRI_2021', 'TADAWUL_ESG_2023')",
+  "name": "string (official name)",
+  "version": "string",
+  "jurisdiction": "Global | Saudi Arabia | UAE | Qatar | etc.",
+  "framework_type": "Mandatory | Voluntary | Industry",
+  "applicability_rules": {
+    "countries": ["array of ISO codes"],
+    "industries": ["array if sector-specific"],
+    "company_types": ["Listed", "Private", "SME"],
+    "size_thresholds": {"employees": ">250", "revenue": ">500M SAR"}
+  },
+  "requirements": [
+    {
+      "requirement_code": "unique code (e.g., 'GRI_305_1')",
+      "category": "Environmental | Social | Governance",
+      "title": "brief title",
+      "description": "full description",
+      "data_requirements": {
+        "metrics": ["specific metrics like 'scope_1_emissions_tco2e'"],
+        "qualitative": ["qualitative disclosures needed"],
+        "evidence": ["documents needed like 'energy_bills', 'board_minutes']"
+      },
+      "mandatory": boolean,
+      "disclosure_level": "Brief | Detailed | Comprehensive",
+      "guidance_text": "implementation guidance"
+    }
+  ]
+}
+
+CRITICAL:
+1. Extract EVERY requirement - be exhaustive
+2. Use standardized metric names (lowercase_with_underscores)
+3. Be specific in data_requirements
+4. Mark as mandatory if document says "must", "required", "shall"
+
+Return ONLY valid JSON.
+"""
+
+2. Parse the JSON response
+3. Validate structure (has framework_code, requirements array, etc.)
+4. Return TypeScript interface:
+
+interface ParsedFramework {
+  framework_code: string
+  name: string
+  version: string
+  jurisdiction: string
+  framework_type: 'Mandatory' | 'Voluntary' | 'Industry'
+  applicability_rules: object
+  requirements: FrameworkRequirement[]
+}
+
+═══════════════════════════════════════════════════════════════
+PART 4: DATABASE IMPORTER
+═══════════════════════════════════════════════════════════════
+
+File: src/lib/framework-parser/importer.ts
+
+Create function `importFrameworkToDatabase(framework: ParsedFramework)` that:
+
+1. Checks if framework_code already exists (prevent duplicates)
+2. Inserts into frameworks_master table
+3. Inserts all requirements into frameworks_requirements (in batches of 50)
+4. If error, rollback (delete framework_master row)
+5. Returns: {success: boolean, framework_id?: string, error?: string}
+
+Use Supabase service role key for admin operations.
+
+═══════════════════════════════════════════════════════════════
+PART 5: CROSS-FRAMEWORK MAPPER
+═══════════════════════════════════════════════════════════════
+
+File: src/lib/framework-parser/mapper.ts
+
+Create function `generateCrossFrameworkMappings(newFrameworkId: string)` that:
+
+1. Gets all requirements from new framework
+2. Gets all requirements from existing frameworks
+3. Uses Groq AI to identify overlaps with this prompt:
+
+"""
+Identify which metrics overlap between these frameworks.
+
+NEW FRAMEWORK:
+{newRequirements JSON}
+
+EXISTING FRAMEWORKS:
+{existingRequirements JSON}
+
+For each new requirement, find existing requirements that can be satisfied by THE SAME DATA.
+
+Return JSON:
+[
+  {
+    "source_metric_name": "standardized name (e.g., 'scope_1_emissions')",
+    "new_requirement_code": "code",
+    "mapped_to": [
+      {
+        "framework_id": "uuid",
+        "requirement_code": "code",
+        "transformation_logic": {
+          "type": "direct | calculate | aggregate",
+          "formula": "if calculate, provide formula",
+          "notes": "any notes"
+        }
+      }
+    ]
+  }
+]
+
+MAPPING TYPES:
+- direct: Same data, no change (Scope 1 GRI = Scope 1 TCFD)
+- calculate: Needs formula (intensity = emissions/revenue)
+- aggregate: Sum of multiple (total energy = fuel + electricity)
+
+Return ONLY JSON array.
+"""
+
+4. Insert mappings into frameworks_mappings table
+5. Return: {success: boolean, mappings_created: number}
+
+═══════════════════════════════════════════════════════════════
+PART 6: VALIDATOR
+═══════════════════════════════════════════════════════════════
+
+File: src/lib/framework-parser/validator.ts
+
+Create function `validateFramework(frameworkId: string)` that returns:
+
+{
+  framework_id: string,
+  framework_name: string,
+  total_requirements: number,
+  issues: {
+    missing_data_specs: number,
+    missing_descriptions: number,
+    invalid_categories: number,
+    duplicate_codes: number
+  },
+  completeness_score: number, // 0-100
+  quality_grade: "A" | "B" | "C" | "D" | "F",
+  recommendations: string[]
+}
+
+Check for:
+- Requirements missing data_requirements.metrics
+- Requirements missing descriptions
+- Invalid categories
+- Duplicate requirement_codes
+- Calculate completeness score
+
+═══════════════════════════════════════════════════════════════
+PART 7: API ROUTES
+═══════════════════════════════════════════════════════════════
+
+Create these API routes:
+
+1. POST /api/admin/frameworks/ingest
+   - Accept: multipart/form-data (file + frameworkName + jurisdiction)
+   - Process: Extract → Parse → Import → Generate Mappings
+   - Return: {success, framework_id, requirements_count, mappings_created}
+
+2. GET /api/admin/frameworks/list
+   - Query params: ?jurisdiction=X&type=Mandatory
+   - Return: Array of frameworks with counts
+
+3. GET /api/admin/frameworks/[id]
+   - Return: Framework details + requirements count
+
+4. PUT /api/admin/frameworks/[id]
+   - Update framework metadata (name, version, status, etc.)
+
+5. DELETE /api/admin/frameworks/[id]
+   - Soft delete (set status='archived') or hard delete
+   - Cascade deletes requirements
+
+6. GET /api/admin/frameworks/[id]/requirements
+   - Return: All requirements for framework
+   - Query params: ?category=Environmental
+
+7. PUT /api/admin/frameworks/[id]/requirements/[reqId]
+   - Update a single requirement
+
+8. GET /api/admin/frameworks/[id]/export
+   - Return: Complete framework as downloadable JSON
+
+9. GET /api/admin/frameworks/[id]/validate
+   - Return: Validation report (uses validator.ts)
+
+10. GET /api/admin/frameworks/mappings
+    - Query params: ?framework_id=X
+    - Return: All mappings for a framework
+
+═══════════════════════════════════════════════════════════════
+PART 8: ADMIN UI - MAIN LIST VIEW
+═══════════════════════════════════════════════════════════════
+
+File: src/app/(dashboard)/admin/frameworks/page.tsx
+
+Create a page with:
+
+1. Header with "Framework Management" title + "Upload New" button
+2. Filter bar:
+   - Jurisdiction dropdown (All, Global, Saudi Arabia, UAE, etc.)
+   - Type dropdown (All, Mandatory, Voluntary, Industry)
+   - Search box (search by name/code)
+3. Frameworks table/grid showing:
+   - Framework name + code
+   - Jurisdiction badge
+   - Type badge (color: Mandatory=red, Voluntary=blue)
+   - Requirements count
+   - Status badge (Active/Archived)
+   - Actions: View, Edit, Validate, Export, Delete
+4. Empty state if no frameworks
+5. Loading state while fetching
+
+Use shadcn/ui components: Table, Badge, Button, DropdownMenu
+
+═══════════════════════════════════════════════════════════════
+PART 9: ADMIN UI - UPLOAD PAGE
+═══════════════════════════════════════════════════════════════
+
+File: src/app/(dashboard)/admin/frameworks/upload/page.tsx
+
+Create upload form with:
+
+1. Framework name input (required)
+2. Jurisdiction select dropdown (Global, Saudi Arabia, UAE, etc.)
+3. File upload dropzone (PDF only, max 50MB)
+   - Show file name + size when selected
+   - Show upload progress bar
+4. "Ingest Framework" button (disabled until file selected)
+5. Processing status:
+   - Step 1: Uploading... ⏳
+   - Step 2: Extracting text... ⏳
+   - Step 3: AI parsing... ⏳ (this takes 1-2 min)
+   - Step 4: Importing to database... ⏳
+   - Step 5: Generating mappings... ⏳
+   - ✅ Complete!
+6. Result card showing:
+   - Framework code created
+   - Requirements extracted
+   - Mappings generated
+   - Link to view framework
+7. Error handling with retry option
+
+Use: shadcn/ui Card, Input, Select, Button, Progress
+
+═══════════════════════════════════════════════════════════════
+PART 10: ADMIN UI - VIEW/EDIT FRAMEWORK
+═══════════════════════════════════════════════════════════════
+
+File: src/app/(dashboard)/admin/frameworks/[id]/page.tsx
+
+Create detail page with tabs:
+
+TAB 1: Overview
+- Framework metadata (editable)
+  - Name, Version, Jurisdiction, Type, Status
+  - Applicability rules (JSON editor)
+- Save changes button
+- Archive/Delete button (with confirmation)
+
+TAB 2: Requirements ({count})
+- Searchable table of all requirements
+- Columns: Code, Title, Category, Mandatory, Level
+- Click row to edit inline or open modal
+- Add new requirement button
+- Bulk actions: Delete selected, Export selected
+
+TAB 3: Mappings ({count})
+- Show cross-framework mappings
+- Table: Source Metric → Target Framework → Requirement → Type
+- Add mapping manually button
+
+TAB 4: Validation
+- Show validation report
+- Issues list with "Fix" buttons
+- Re-run validation button
+
+Use: shadcn/ui Tabs, Table, Dialog, Form, JSONEditor
+
+═══════════════════════════════════════════════════════════════
+PART 11: ADMIN UI - REQUIREMENT EDITOR
+═══════════════════════════════════════════════════════════════
+
+File: src/app/(dashboard)/admin/frameworks/[id]/requirements/page.tsx
+
+Create requirement management page with:
+
+1. List of all requirements (virtualized for performance)
+2. Each requirement card shows:
+   - Code + Title
+   - Category badge
+   - Mandatory/Voluntary badge
+   - Data requirements (expandable)
+   - Edit/Delete buttons
+3. Click to expand inline editor:
+   - All fields editable
+   - Save/Cancel buttons
+4. Validation on save (required fields, valid category, etc.)
+5. Search and filter by category
+
+Component: src/components/admin/requirement-editor.tsx
+- Form with all requirement fields
+- JSON editor for data_requirements
+- Validation with zod
+
+═══════════════════════════════════════════════════════════════
+PART 12: ADMIN UI - VALIDATION DASHBOARD
+═══════════════════════════════════════════════════════════════
+
+File: src/app/(dashboard)/admin/frameworks/validation/page.tsx
+
+Create validation overview showing:
+
+1. Summary cards:
+   - Total frameworks: X
+   - Grade A frameworks: Y
+   - Frameworks with issues: Z
+   - Total requirements: N
+2. List of frameworks with quality scores
+   - Framework name
+   - Completeness score (0-100) with progress bar
+   - Grade badge (A/B/C/D/F with colors)
+   - Issue count
+   - "View Details" button
+3. Filter by grade (All, A, B, C, D, F)
+4. Quick actions: "Re-validate All" button
+
+Component: src/components/admin/validation-report.tsx
+- Detailed issue breakdown
+- Recommendations list
+- "Fix Issue" action buttons
+
+═══════════════════════════════════════════════════════════════
+PART 13: EXPORT FUNCTIONALITY
+═══════════════════════════════════════════════════════════════
+
+Component: src/components/admin/export-button.tsx
+
+Create export button that downloads framework as JSON:
+
+{
+  "framework": {...framework_master data},
+  "requirements": [...all requirements],
+  "mappings": [...all mappings],
+  "exported_at": "ISO datetime",
+  "export_version": "1.0"
+}
+
+Filename: {framework_code}_{version}_{date}.json
+
+Add buttons for:
+- Export single framework
+- Export all frameworks
+- Export requirements only
+- Export mappings only
+
+═══════════════════════════════════════════════════════════════
+CRITICAL REQUIREMENTS
+═══════════════════════════════════════════════════════════════
+
+1. ERROR HANDLING:
+   - Wrap all AI calls in try/catch
+   - Handle Groq rate limits (retry with backoff)
+   - Show user-friendly error messages
+   - Log errors to console for debugging
+
+2. LOADING STATES:
+   - Show spinners during AI processing
+   - Disable buttons during operations
+   - Show progress indicators for long tasks
+
+3. VALIDATION:
+   - Validate all form inputs (zod schemas)
+   - Check file types (PDF only)
+   - Check file size (max 50MB)
+   - Validate JSON structure from AI
+
+4. PERFORMANCE:
+   - Use React.memo for expensive components
+   - Virtualize long lists (react-window)
+   - Lazy load requirement details
+   - Cache API responses (React Query)
+
+5. SECURITY:
+   - Use Supabase RLS policies
+   - Restrict admin routes (check user role)
+   - Sanitize file uploads
+   - Validate all API inputs
+
+6. UX:
+   - Responsive design (mobile-friendly)
+   - Keyboard shortcuts (Cmd+S to save)
+   - Confirmation dialogs for destructive actions
+   - Toast notifications for success/error
+   - Breadcrumb navigation
+
+═══════════════════════════════════════════════════════════════
+ENVIRONMENT VARIABLES NEEDED
+═══════════════════════════════════════════════════════════════
+
+Add to .env.local:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+GROQ_API_KEY=your_groq_api_key
+```
+
+Get Groq API key from: https://console.groq.com/
+
+═══════════════════════════════════════════════════════════════
+DEPENDENCIES TO INSTALL
+═══════════════════════════════════════════════════════════════
+
+Run in terminal:
+
+```bash
+npm install groq-sdk pdf-parse
+npm install -D @types/pdf-parse
+```
+
+═══════════════════════════════════════════════════════════════
+TESTING INSTRUCTIONS
+═══════════════════════════════════════════════════════════════
+
+After building:
+
+1. Test upload with sample PDF:
+   - Download GRI Standards from globalreporting.org
+   - Upload via /admin/frameworks/upload
+   - Verify extraction completes
+   - Check database for requirements
+
+2. Test edit:
+   - Open framework detail page
+   - Edit a requirement
+   - Save and verify change persisted
+
+3. Test validation:
+   - Run validation on uploaded framework
+   - Check score makes sense
+   - Verify issues are detected
+
+4. Test export:
+   - Export framework as JSON
+   - Verify all data included
+   - Check JSON is valid
+
+5. Test delete:
+   - Delete a framework
+   - Verify cascade deletion of requirements
+
+═══════════════════════════════════════════════════════════════
+SUCCESS CRITERIA
+═══════════════════════════════════════════════════════════════
+
+The system is complete when:
+✅ Admin can upload any ESG framework PDF
+✅ Groq AI extracts 95%+ of requirements accurately
+✅ All requirements stored in database with proper structure
+✅ Cross-framework mappings generated automatically
+✅ Admin can view, edit, delete frameworks via UI
+✅ Validation reports show data quality issues
+✅ Export produces valid JSON files
+✅ All CRUD operations work smoothly
+✅ UI is professional and responsive
+✅ Error handling prevents crashes
+
+═══════════════════════════════════════════════════════════════
+BUILD SEQUENCE
+═══════════════════════════════════════════════════════════════
+
+1. Start with Part 1-6 (AI integration + core logic)
+2. Then Part 7 (API routes)
+3. Then Part 8-9 (List + Upload UI)
+4. Then Part 10-12 (Edit + Management UI)
+5. Finally Part 13 (Export + Polish)
+
+Build incrementally and test each part before moving to next.
+
+Ready? Build the AFAQ Framework Management System with Groq AI.
+```
+
+---
+
+## 🎯 WHAT THIS PROMPT ACHIEVES
+
+This comprehensive prompt will create:
+
+✅ **Complete framework ingestion pipeline** (PDF → AI → Database)  
+✅ **Full CRUD operations** (Create, Read, Update, Delete)  
+✅ **List view** with filtering and search  
+✅ **Edit capability** for frameworks and requirements  
+✅ **Delete/Archive** functionality  
+✅ **Export to JSON** feature  
+✅ **Validation dashboard** with quality scores  
+✅ **Professional admin UI** using shadcn/ui  
+✅ **Groq AI integration** (faster + cheaper than Claude)  
+✅ **Cross-framework mapping** (automatic intelligence)  
+
+---
+
+## 💰 GROQ ADVANTAGES
+
+**Why Groq > Claude for this task:**
+
+| Feature | Groq | Claude |
+|---------|------|--------|
+| Speed | 10-50x faster | Baseline |
+| Cost | $0.59/M tokens | $3-15/M tokens |
+| Model | llama-3.1-70b | Claude Sonnet 4 |
+| JSON extraction | Excellent | Excellent |
+| Best for | High-volume structured extraction | Complex reasoning |
+
+**For framework ingestion: Groq wins on speed + cost!**
+
+---
+
+## 🚀 HOW TO USE
+
+1. **Copy the entire prompt above** (everything in the code block)
+2. **Open Replit Agent** in your project
+3. **Paste the prompt**
+4. **Let it build!**
+
+Replit Agent will:
+- Create all files
+- Write all code
+- Install dependencies
+- Follow the exact structure
+
+---
+
+## 🔑 BEFORE RUNNING
+
+1. **Get Groq API key**: https://console.groq.com/
+2. **Add to `.env.local`**:
+```env
+GROQ_API_KEY=gsk_xxxxxxxxxxxxx
+```
+
+3. **Test with a sample framework PDF** (start with GRI or TCFD)
+
+---
+
+## 📊 EXPECTED TIMELINE
+
+Replit Agent should complete:
+- **Core logic (Parts 1-6)**: 20-30 minutes
+- **API routes (Part 7)**: 10-15 minutes  
+- **UI (Parts 8-13)**: 30-40 minutes
+
+**Total: ~1-1.5 hours of Agent work**
+
+---
+
+## ✅ POST-BUILD CHECKLIST
+
+Once Agent finishes, test:
+
+- [ ] Upload a framework PDF
+- [ ] View frameworks list
+- [ ] Edit a requirement
+- [ ] Run validation
+- [ ] Export framework
+- [ ] Delete a framework
+
+---
+
+**Ready to paste this into Replit Agent?** Let me know when you start, and I'll help troubleshoot if anything doesn't work! 🚀

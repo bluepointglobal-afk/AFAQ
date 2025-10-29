@@ -1,0 +1,625 @@
+BUILD: AFAQ v2 - Enterprise ESG Reporting Platform for GCC/MENA (ISSB-Core Edition)
+
+MISSION: Create a professional, AI-powered ESG reporting platform that generates Big4-quality sustainability reports at 10% of the cost. Target: GCC/MENA companies facing increasing compliance requirements. Architecture centers on ISSB S1/S2 as the universal standard, with intelligent mapping to regional frameworks (Saudi CMA, UAE regulations, Qatar QFCRA, etc.) and legacy standards (TCFD, GRI, CDP).
+
+CORE ARCHITECTURE:
+- Frontend: Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui
+- Backend: Supabase (PostgreSQL, Auth, Storage, Row Level Security)
+- AI: OpenAI GPT-4 for context-aware assistance and content generation
+- File Processing: Server-side API routes for data extraction (CSV, Excel, PDF)
+- Standards Framework: ISSB-centric with multi-framework mapping
+
+PROJECT STRUCTURE:
+[Same as before - no changes to folder structure]
+
+CRITICAL DATABASE SCHEMA (WITH UPGRADES):
+```sql
+-- Enable extensions
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- Companies (hierarchical: parent/subsidiaries)
+CREATE TABLE companies (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  parent_company_id UUID REFERENCES companies(id),
+  name TEXT NOT NULL,
+  industry TEXT NOT NULL,
+  sub_sector TEXT,
+  country TEXT NOT NULL, -- Primary operating country
+  countries_of_operation TEXT[], -- NEW: Multi-country support
+  company_size TEXT CHECK (company_size IN ('SME', 'Medium', 'Large', 'Listed')),
+  settings JSONB DEFAULT '{}',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Projects (multiple reports per company)
+CREATE TABLE projects (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  company_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  reporting_period_start DATE,
+  reporting_period_end DATE,
+  setup_data JSONB DEFAULT '{}',
+  ai_context_prompt TEXT, -- Comprehensive context including jurisdictions
+  regional_mode TEXT DEFAULT 'GCC' CHECK (regional_mode IN ('GCC', 'MENA', 'Global')), -- NEW: Regional filter
+  materiality_mode TEXT DEFAULT 'issb' CHECK (materiality_mode IN ('issb', 'double', 'hybrid')), -- NEW: Financial vs Double Materiality
+  scenario_used TEXT, -- NEW: Climate scenario selection (links to scenarios_registry)
+  assurance_intent TEXT CHECK (assurance_intent IN ('none', 'limited', 'reasonable')), -- NEW: Assurance planning
+  status TEXT DEFAULT 'setup',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- NEW: Jurisdiction Profiles (GCC/MENA regulatory mapping)
+CREATE TABLE jurisdiction_profiles (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  country_code TEXT UNIQUE NOT NULL, -- 'SA', 'AE', 'QA', 'KW', 'OM', 'BH', 'EG', 'MA'
+  country_name TEXT NOT NULL,
+  region TEXT CHECK (region IN ('GCC', 'MENA', 'Global')),
+  authority TEXT NOT NULL, -- 'Saudi CMA/Tadawul', 'UAE ADX/DFM', 'Qatar QFCRA'
+  framework_refs JSONB, -- {mandatory: [...], voluntary: [...], industry_specific: [...]}
+  effective_year INTEGER,
+  mandatory_from DATE,
+  filing_format TEXT, -- 'Excel', 'PDF', 'XML', 'Online Portal'
+  filing_deadline TEXT, -- 'Within 4 months of FYE', 'April 30', etc.
+  assurance_required BOOLEAN DEFAULT false,
+  assurance_level TEXT, -- 'Limited', 'Reasonable', 'Optional'
+  language_requirements TEXT[], -- ['Arabic', 'English']
+  regulatory_notes TEXT,
+  issb_adoption_status TEXT CHECK (issb_adoption_status IN ('adopted', 'planned', 'considering', 'not_applicable')),
+  issb_effective_date DATE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Pre-populate jurisdiction data
+INSERT INTO jurisdiction_profiles (country_code, country_name, region, authority, framework_refs, effective_year, mandatory_from, filing_format, assurance_required, language_requirements, issb_adoption_status, issb_effective_date, regulatory_notes) VALUES
+('SA', 'Saudi Arabia', 'GCC', 'CMA/Tadawul', 
+  '{"mandatory": ["ISSB S1", "ISSB S2", "Tadawul ESG Disclosure", "Vision 2030 KPIs"], "voluntary": ["GRI", "TCFD", "CDP"], "industry_specific": ["IPIECA (O&G)", "Saudi Green Initiative"]}'::jsonb,
+  2024, '2024-01-01', 'Excel + PDF', true, ARRAY['Arabic', 'English'], 'adopted', '2024-01-01',
+  'CMA mandates ISSB S1/S2 for listed companies from 2024. Tadawul ESG template required. Vision 2030 alignment expected.'),
+  
+('AE', 'United Arab Emirates', 'GCC', 'ADX/DFM/SCA',
+  '{"mandatory": ["UAE Cabinet Decision No.32", "ADX ESG Disclosure", "Federal Decree Law 11/2024"], "voluntary": ["ISSB", "GRI", "TCFD"], "strategic": ["UAE Net Zero 2050"]}'::jsonb,
+  2023, '2023-07-01', 'PDF + Online Portal', false, ARRAY['Arabic', 'English'], 'planned', '2026-01-01',
+  'Federal Decree Law 11 of 2024 mandates climate risk disclosure. ADX/DFM have separate ESG requirements. ISSB adoption expected 2026.'),
+  
+('QA', 'Qatar', 'GCC', 'QFCRA/QSE',
+  '{"mandatory": ["QSE ESG Guidance"], "voluntary": ["ISSB", "GRI", "TCFD"], "strategic": ["Qatar National Vision 2030"]}'::jsonb,
+  2022, '2022-01-01', 'PDF', false, ARRAY['Arabic', 'English'], 'adopted', '2026-01-01',
+  'QFCRA announced ISSB S1/S2 mandatory from 2026 for QFC-regulated entities. QSE ESG guidance currently voluntary.'),
+  
+('KW', 'Kuwait', 'GCC', 'Kuwait CMA',
+  '{"mandatory": ["CMA ESG Reporting Guidelines"], "voluntary": ["GRI", "ISSB"]}'::jsonb,
+  2023, '2023-01-01', 'Excel', false, ARRAY['Arabic', 'English'], 'considering', NULL,
+  'Kuwait CMA issued ESG reporting guidelines. ISSB adoption under consideration.'),
+  
+('OM', 'Oman', 'GCC', 'CMA Oman',
+  '{"mandatory": ["CMA Sustainability Framework"], "voluntary": ["GRI", "ISSB"], "strategic": ["Oman Vision 2040"]}'::jsonb,
+  2023, '2023-06-01', 'PDF', false, ARRAY['Arabic', 'English'], 'considering', NULL,
+  'CMA Oman launched sustainability framework in 2023. ISSB adoption under review.'),
+  
+('BH', 'Bahrain', 'GCC', 'CBB',
+  '{"mandatory": ["CBB ESG Disclosure Guidance"], "voluntary": ["GRI", "ISSB", "TCFD"]}'::jsonb,
+  2021, '2021-01-01', 'PDF', false, ARRAY['Arabic', 'English'], 'considering', NULL,
+  'Central Bank of Bahrain issued ESG guidance. Voluntary for now, monitoring ISSB developments.'),
+  
+('EG', 'Egypt', 'MENA', 'FRA',
+  '{"mandatory": ["FRA ESG Guidelines 2023"], "voluntary": ["GRI", "ISSB"]}'::jsonb,
+  2023, '2023-01-01', 'PDF + Excel', false, ARRAY['Arabic', 'English'], 'planned', '2027-01-01',
+  'Financial Regulatory Authority issued ESG guidelines in 2023. ISSB adoption expected by 2027.'),
+  
+('MA', 'Morocco', 'MENA', 'AMMC',
+  '{"mandatory": ["AMMC ESG Reporting 2024"], "voluntary": ["GRI", "ISSB"]}'::jsonb,
+  2024, '2024-01-01', 'PDF', false, ARRAY['Arabic', 'French', 'English'], 'planned', NULL,
+  'AMMC introduced ESG reporting requirements in 2024. ISSB adoption being evaluated.');
+
+-- Framework Master Database (ISSB-centric)
+CREATE TABLE frameworks_master (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  framework_code TEXT UNIQUE NOT NULL, -- 'ISSB_S1', 'ISSB_S2', 'GRI_2021', 'TCFD_2023', 'TADAWUL_ESG'
+  name TEXT NOT NULL,
+  version TEXT,
+  jurisdiction TEXT, -- 'Global', 'Saudi Arabia', 'UAE', etc.
+  framework_type TEXT CHECK (framework_type IN ('Mandatory', 'Voluntary', 'Industry', 'Strategic')),
+  issb_alignment_level TEXT CHECK (issb_alignment_level IN ('core', 'compatible', 'mappable', 'independent')), -- NEW: ISSB relationship
+  applicability_rules JSONB, -- {countries: ['SA'], industries: ['Oil & Gas'], size: ['Listed']}
+  effective_date DATE,
+  status TEXT DEFAULT 'active',
+  description TEXT,
+  standard_setter TEXT, -- 'ISSB', 'GRI', 'FSBS TCFD', 'National Regulator'
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Pre-populate with ISSB as primary
+INSERT INTO frameworks_master (framework_code, name, version, jurisdiction, framework_type, issb_alignment_level, applicability_rules, effective_date, standard_setter, description) VALUES
+('ISSB_S1', 'ISSB S1 - General Requirements for Disclosure of Sustainability-related Financial Information', '2023', 'Global', 'Mandatory', 'core',
+  '{"countries": ["all"], "company_types": ["Listed", "Large"]}'::jsonb, '2024-01-01', 'ISSB',
+  'Core ISSB standard for general sustainability disclosures. Focus: governance, strategy, risk management, metrics & targets.'),
+  
+('ISSB_S2', 'ISSB S2 - Climate-related Disclosures', '2023', 'Global', 'Mandatory', 'core',
+  '{"countries": ["all"], "company_types": ["Listed", "Large"]}'::jsonb, '2024-01-01', 'ISSB',
+  'Core ISSB standard for climate-specific disclosures. Incorporates TCFD recommendations. Scope 1/2/3 emissions required.'),
+  
+('GRI_2021', 'GRI Standards 2021', '2021', 'Global', 'Voluntary', 'mappable',
+  '{"countries": ["all"]}'::jsonb, '2021-01-01', 'GRI',
+  'Global Reporting Initiative universal standards. Double materiality approach. 220+ indicators.'),
+  
+('TCFD_2023', 'TCFD Recommendations', '2023', 'Global', 'Voluntary', 'compatible',
+  '{"countries": ["all"]}'::jsonb, '2017-06-01', 'FSBS TCFD',
+  'Task Force on Climate-related Financial Disclosures. Now incorporated into ISSB S2. Governance, Strategy, Risk, Metrics.'),
+  
+('TADAWUL_ESG', 'Saudi Tadawul ESG Disclosure Guidelines', '2023', 'Saudi Arabia', 'Mandatory', 'compatible',
+  '{"countries": ["SA"], "company_types": ["Listed"]}'::jsonb, '2021-01-01', 'Saudi CMA',
+  'Mandatory ESG reporting for Tadawul-listed companies. Aligned with ISSB framework. Requires Arabic + English.'),
+  
+('VISION_2030', 'Saudi Vision 2030 ESG KPIs', '2023', 'Saudi Arabia', 'Strategic', 'mappable',
+  '{"countries": ["SA"]}'::jsonb, '2016-01-01', 'Saudi Government',
+  'National transformation program KPIs: emissions reduction, renewable energy, Saudization, local content, etc.');
+
+-- Framework Requirements (disclosure rules)
+CREATE TABLE frameworks_requirements (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  framework_id UUID REFERENCES frameworks_master(id) ON DELETE CASCADE,
+  requirement_code TEXT NOT NULL, -- 'ISSB_S1_GOV_1', 'ISSB_S2_CLIMATE_1', 'GRI_305_1'
+  issb_reference TEXT, -- NEW: Cross-reference to ISSB (e.g., 'S2.21' for Scope 1/2/3)
+  category TEXT, -- 'Governance', 'Strategy', 'Risk Management', 'Metrics & Targets'
+  sub_category TEXT, -- 'Climate', 'Water', 'Biodiversity', 'Social', etc.
+  title TEXT NOT NULL,
+  description TEXT,
+  guidance_text TEXT,
+  data_requirements JSONB, -- {metrics: [...], qualitative: [...], evidence: [...]}
+  mandatory BOOLEAN DEFAULT true,
+  disclosure_level TEXT, -- 'Brief', 'Detailed', 'Comprehensive'
+  applies_to_materiality TEXT[], -- NEW: ['financial', 'impact', 'both'] for double materiality
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(framework_id, requirement_code)
+);
+
+-- Framework Mappings (ISSB-centric: one metric → ISSB + regional)
+CREATE TABLE frameworks_mappings (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  source_metric_name TEXT NOT NULL, -- 'scope_1_emissions'
+  issb_requirement_code TEXT, -- NEW: Primary ISSB mapping (e.g., 'ISSB_S2_CLIMATE_21a')
+  target_framework_id UUID REFERENCES frameworks_master(id),
+  target_requirement_code TEXT, -- 'GRI_305_1', 'TCFD_METRICS_C6.1'
+  transformation_logic JSONB, -- {type: 'direct'} or {type: 'calculate', formula: '...'}
+  mapping_confidence TEXT CHECK (mapping_confidence IN ('exact', 'close', 'partial', 'custom')), -- NEW: Mapping quality
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- NEW: Factors Registry (versioned emission factors, energy conversions, GWP values)
+CREATE TABLE factors_registry (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  factor_type TEXT NOT NULL CHECK (factor_type IN ('emission_factor', 'energy_conversion', 'gwp', 'water_stress', 'waste_diversion')),
+  factor_name TEXT NOT NULL, -- 'Saudi_grid_electricity', 'Diesel_combustion', 'Methane_AR6_GWP100'
+  region TEXT, -- 'Saudi Arabia', 'UAE', 'GCC', 'Global'
+  value DECIMAL NOT NULL,
+  unit TEXT NOT NULL, -- 'kg CO2e/kWh', 'GJ/tonne', 'CO2e per unit CH4'
+  source TEXT NOT NULL, -- 'IEA 2023', 'IPCC AR6', 'Saudi SEC 2024'
+  version TEXT NOT NULL, -- '2023', 'AR6', 'Q1_2024'
+  effective_from DATE,
+  effective_to DATE,
+  methodology_notes TEXT,
+  uncertainty_range TEXT, -- '+/- 5%', '10-15%'
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(factor_name, region, version)
+);
+
+-- Pre-populate critical GCC factors
+INSERT INTO factors_registry (factor_type, factor_name, region, value, unit, source, version, effective_from, methodology_notes) VALUES
+('emission_factor', 'Saudi_grid_electricity', 'Saudi Arabia', 0.619, 'kg CO2e/kWh', 'IEA 2023 / Saudi SEC', '2023', '2023-01-01', 'Saudi national grid average intensity. SEC reports ~620 g/kWh including transmission losses.'),
+('emission_factor', 'UAE_grid_electricity', 'UAE', 0.514, 'kg CO2e/kWh', 'DEWA 2023 / FEWA', '2023', '2023-01-01', 'UAE weighted average (DEWA Dubai + ADWEA Abu Dhabi). Higher solar penetration than Saudi.'),
+('emission_factor', 'Qatar_grid_electricity', 'Qatar', 0.498, 'kg CO2e/kWh', 'Kahramaa 2023', '2023', '2023-01-01', 'Qatar grid intensity. Heavy gas reliance, some solar.'),
+('emission_factor', 'Diesel_combustion', 'Global', 2.68, 'kg CO2e/liter', 'IPCC 2006 Guidelines', 'AR6', '2021-01-01', 'IPCC default for diesel combustion (Tier 1). Includes CO2, CH4, N2O in CO2e.'),
+('emission_factor', 'Natural_gas_combustion', 'Global', 0.0562, 'kg CO2e/MJ', 'IPCC 2006 Guidelines', 'AR6', '2021-01-01', 'Natural gas stationary combustion. 56.2 g CO2e per MJ (lower heating value).'),
+('gwp', 'Methane_AR6_GWP100', 'Global', 29.8, 'CO2e per unit CH4', 'IPCC AR6 WG1', 'AR6', '2021-01-01', 'GWP100 for methane including climate-carbon feedbacks (fossil sources). AR5 was 28.'),
+('gwp', 'N2O_AR6_GWP100', 'Global', 273, 'CO2e per unit N2O', 'IPCC AR6 WG1', 'AR6', '2021-01-01', 'GWP100 for nitrous oxide. AR5 was 265.');
+
+-- NEW: Scenarios Registry (climate pathways for forward-looking analysis)
+CREATE TABLE scenarios_registry (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  scenario_code TEXT UNIQUE NOT NULL, -- 'IEA_NZE2050', 'NGFS_Net_Zero_2050', 'IEA_STEPS'
+  scenario_name TEXT NOT NULL,
+  scenario_provider TEXT NOT NULL, -- 'IEA', 'NGFS', 'IPCC', 'Regional'
+  scenario_type TEXT CHECK (scenario_type IN ('1.5C', '2C', 'NDC', 'BAU')),
+  description TEXT,
+  key_assumptions JSONB, -- {carbon_price_2030: 'USD 100/tCO2', renewables_share_2030: '60%'}
+  regional_relevance TEXT[], -- ['GCC', 'MENA', 'Global']
+  data_url TEXT, -- Link to scenario data
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Pre-populate key scenarios
+INSERT INTO scenarios_registry (scenario_code, scenario_name, scenario_provider, scenario_type, description, regional_relevance) VALUES
+('IEA_NZE2050', 'IEA Net Zero Emissions by 2050', 'IEA', '1.5C', 'IEA World Energy Outlook pathway aligned with 1.5°C warming limit. Aggressive renewables, electrification, and efficiency.', ARRAY['Global', 'GCC', 'MENA']),
+('IEA_APS', 'IEA Announced Pledges Scenario', 'IEA', '2C', 'Assumes all announced climate pledges (including Vision 2030, Net Zero 2050) are fully implemented.', ARRAY['Global', 'GCC', 'MENA']),
+('IEA_STEPS', 'IEA Stated Policies Scenario', 'IEA', 'NDC', 'Business-as-usual with only implemented policies. Leads to ~2.5°C warming.', ARRAY['Global', 'GCC', 'MENA']),
+('NGFS_Net_Zero_2050', 'NGFS Net Zero 2050', 'NGFS', '1.5C', 'Network for Greening the Financial System orderly transition scenario. Carbon price reaches USD 200/tCO2 by 2050.', ARRAY['Global']),
+('GCC_Energy_Transition', 'GCC Regional Energy Transition Pathway', 'Regional Analysis', '2C', 'Custom pathway reflecting Vision 2030, Saudi Green Initiative, UAE Net Zero 2050. Balances hydrocarbon revenues with renewable growth.', ARRAY['GCC']);
+
+-- Industry Contexts (expert knowledge)
+CREATE TABLE industry_contexts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  industry TEXT NOT NULL,
+  sub_sector TEXT,
+  region TEXT, -- 'GCC', 'MENA', 'Global'
+  typical_material_topics JSONB, -- ['Climate', 'Water', 'Safety', ...]
+  common_metrics JSONB,
+  calculation_methodologies JSONB,
+  emission_factors_refs TEXT[], -- NEW: References to factors_registry
+  benchmark_data JSONB, -- {median: X, top_quartile: Y, source: '...'}
+  regulatory_notes TEXT,
+  issb_industry_guidance TEXT, -- NEW: Link to SASB/ISSB industry standards
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Raw Data (Layer 1)
+CREATE TABLE raw_data (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  company_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  file_name TEXT NOT NULL,
+  file_url TEXT NOT NULL,
+  file_type TEXT,
+  file_hash TEXT, -- NEW: SHA-256 checksum for assurance trail
+  upload_timestamp TIMESTAMPTZ DEFAULT NOW(), -- NEW: Precise timestamp
+  extracted_data JSONB,
+  confidence_score DECIMAL(3,2),
+  extraction_method TEXT, -- NEW: 'csv_parser', 'excel_extractor', 'pdf_ocr', 'manual_entry'
+  status TEXT DEFAULT 'pending',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  processed_at TIMESTAMPTZ
+);
+
+-- Structured Metrics (Layer 2)
+CREATE TABLE structured_metrics (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  company_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  metric_name TEXT NOT NULL, -- 'scope_1_emissions'
+  value DECIMAL,
+  unit TEXT, -- 'tCO2e', 'MWh', 'm3'
+  period_start DATE,
+  period_end DATE,
+  framework_mappings JSONB, -- NEW: Now includes ISSB references first
+  issb_disclosure_ref TEXT, -- NEW: Direct ISSB requirement (e.g., 'S2.21(a)')
+  factor_version TEXT, -- NEW: Links to factors_registry.version used in calculation
+  source_data_id UUID REFERENCES raw_data(id),
+  calculation_details JSONB, -- methodology, factors used, formula
+  data_quality_score TEXT CHECK (data_quality_score IN ('high', 'medium', 'low', 'estimated')), -- NEW: Quality indicator
+  verification_status TEXT DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'flagged', 'assured')), -- NEW: For assurance
+  approved BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Compliance Tracking (ISSB + regional)
+CREATE TABLE compliance_status (
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  framework_id UUID REFERENCES frameworks_master(id) ON DELETE CASCADE,
+  compliance_type TEXT CHECK (compliance_type IN ('mandatory', 'voluntary')), -- NEW: Distinguish requirements
+  total_requirements INTEGER,
+  completed_requirements INTEGER,
+  compliance_percentage DECIMAL(5,2),
+  missing_requirements JSONB,
+  regulator_readiness BOOLEAN, -- NEW: Ready for official filing? (e.g., Tadawul)
+  last_calculated TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (project_id, framework_id)
+);
+
+-- Insights (Layer 3)
+CREATE TABLE insights (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  company_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  insight_type TEXT CHECK (insight_type IN ('benchmark', 'gap', 'recommendation', 'risk', 'scenario')), -- NEW: Added 'scenario'
+  title TEXT NOT NULL,
+  description TEXT,
+  severity TEXT,
+  issb_relevance TEXT, -- NEW: Which ISSB requirement this addresses
+  approved BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Reports (Layer 4)
+CREATE TABLE reports (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  company_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  report_type TEXT, -- 'issb_full', 'issb_climate', 'gri_mapped', 'saudi_cma', 'tcfd_mapped', etc.
+  title TEXT NOT NULL,
+  languages TEXT[], -- NEW: ['English', 'Arabic']
+  content JSONB,
+  pdf_url TEXT,
+  assurance_package_url TEXT, -- NEW: Evidence ZIP for auditors
+  status TEXT DEFAULT 'draft',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- NEW: Assurance Evidence Index (for ISAE 3000/3410 readiness)
+CREATE TABLE assurance_evidence (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  metric_id UUID REFERENCES structured_metrics(id) ON DELETE CASCADE,
+  evidence_type TEXT CHECK (evidence_type IN ('source_document', 'calculation_sheet', 'factor_reference', 'third_party_data')),
+  evidence_url TEXT, -- Link to raw_data or external source
+  evidence_description TEXT,
+  verification_method TEXT, -- 'Document inspection', 'Recalculation', 'External confirmation'
+  assurer_notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- AI Chat History
+CREATE TABLE ai_chat_history (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  message TEXT NOT NULL,
+  role TEXT CHECK (role IN ('user', 'assistant')),
+  context_used TEXT, -- The ai_context_prompt used (includes ISSB refs, jurisdiction, etc.)
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- RLS Policies (users see only their data)
+ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE raw_data ENABLE ROW LEVEL SECURITY;
+ALTER TABLE structured_metrics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE insights ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assurance_evidence ENABLE ROW LEVEL SECURITY;
+
+-- [Create standard RLS policies for all tables]
+
+-- Indexes for performance
+CREATE INDEX idx_companies_user ON companies(user_id);
+CREATE INDEX idx_companies_country ON companies(country); -- NEW: Country-based queries
+CREATE INDEX idx_projects_company ON projects(company_id);
+CREATE INDEX idx_projects_regional_mode ON projects(regional_mode); -- NEW: Regional filtering
+CREATE INDEX idx_metrics_project ON structured_metrics(project_id);
+CREATE INDEX idx_metrics_issb_ref ON structured_metrics(issb_disclosure_ref); -- NEW: ISSB reference lookup
+CREATE INDEX idx_frameworks_jurisdiction ON frameworks_master(jurisdiction);
+CREATE INDEX idx_frameworks_issb_alignment ON frameworks_master(issb_alignment_level); -- NEW: ISSB relationships
+CREATE INDEX idx_factors_region ON factors_registry(region); -- NEW: Factor lookups by region
+CREATE INDEX idx_jurisdiction_profiles_country ON jurisdiction_profiles(country_code); -- NEW: Country regulatory lookup
+```
+
+KEY FEATURES TO BUILD (WITH ISSB-CENTRIC ENHANCEMENTS):
+
+1. **SMART ONBOARDING WIZARD (5 Steps - ISSB-Aware):**
+   
+   **Step 1: Company DNA**
+   - Profile: name, industry, sub-sector, primary country
+   - Multi-country operations (select all applicable)
+   - Size classification (triggers jurisdiction_profiles filtering)
+   - **AI loads**: Applicable frameworks from jurisdiction_profiles based on country + industry
+   
+   **Step 2: Regulatory Context (Dynamic)**
+   - **Show jurisdiction requirements**: "As a listed company in Saudi Arabia, you must comply with: ISSB S1/S2, Tadawul ESG, Vision 2030 KPIs"
+   - Regional mode selection: GCC, MENA, Global (filters available frameworks)
+   - Materiality approach: Financial (ISSB), Double (GRI/ESRS), Hybrid
+   - **Pre-select mandatory frameworks**, suggest voluntary based on peers
+   
+   **Step 3: Materiality Assessment (Mode-Aware)**
+   - If "Financial Materiality" (ISSB): Focus on investor-relevant topics
+   - If "Double Materiality" (GRI): Add impact on environment/society axis
+   - Interactive matrix pre-populated from industry_contexts
+   - **AI suggests**: "Climate is financially material for Saudi O&G due to: transition risk, carbon pricing, investor scrutiny"
+   
+   **Step 4: Operational Boundaries**
+   - Facilities, subsidiaries, value chain
+   - GHG Scopes (ISSB S2.21 requires 1, 2, 3)
+   - **Scope 3 categories**: Show ISSB guidance on materiality screening
+   - **Climate scenario selection**: Choose from scenarios_registry (IEA NZE, NGFS, GCC pathway)
+   
+   **Step 5: Reporting Configuration**
+   - Primary framework: ISSB (locked as core)
+   - Additional mappings: GRI, TCFD, Regional (auto-suggested)
+   - Report types: ISSB Integrated, Climate-specific (S2), Regional filing (Tadawul)
+   - Languages: English, Arabic, Both (based on jurisdiction requirements)
+   - Assurance intent: None, Limited, Reasonable (triggers evidence tracking)
+   
+   **AI Context Output (Enhanced)**:
+```
+   "Rafco Industries LLC is a mid-sized oil & gas production company listed on Tadawul, 
+   operating across Saudi Arabia's Eastern Province (14 facilities). 
+   
+   PRIMARY FRAMEWORK: ISSB S1 (General) + ISSB S2 (Climate)
+   REGULATORY: Saudi CMA mandates ISSB from 2024. Must file Tadawul ESG template + 
+   Vision 2030 KPIs. Assurance required (limited) per CMA rules.
+   
+   MATERIALITY APPROACH: Financial materiality (ISSB). Material topics: Climate action (HIGH), 
+   Water stewardship (HIGH - Saudi grid stress), Worker safety (MEDIUM), Local employment (MEDIUM).
+   
+   MAPPED FRAMEWORKS: ISSB ← Core; GRI 2021 ← Voluntary; TCFD ← Compatible (via ISSB S2); 
+   SASB Oil & Gas ← Industry; Vision 2030 KPIs ← Strategic; IPIECA ← Sector guidance.
+   
+   GHG INVENTORY: Scope 1 (combustion, flaring, venting), Scope 2 (SEC electricity), 
+   Scope 3 Categories 1, 3, 4, 11 (material per ISSB screening).
+   FACTORS: Saudi grid 0.619 kg CO2e/kWh (2023), Diesel 2.68 kg/L, Gas 56.2 g/MJ (IPCC AR6).
+   SCENARIO: IEA Announced Pledges Scenario (APS) - aligns with Vision 2030 + Saudi Green Initiative.
+   
+   REPORTING: Annual ISSB-aligned sustainability statement (80-100 pages), separate climate 
+   report (ISSB S2, 40 pages), Tadawul ESG filing (Arabic + English Excel), Vision 2030 
+   progress tracker. Bilingual (English primary, Arabic for CMA). Limited assurance on Scope 1/2 
+   (ISAE 3410) planned with [Auditor].
+   
+   TARGET AUDIENCE: Institutional investors (60% - focus on financial materiality), Saudi CMA 
+   (regulatory compliance), Local stakeholders (environmental concerns - water, emissions).
+   
+   INDUSTRY BENCHMARKS: Saudi O&G median emissions intensity: 42 tCO2e/SAR M, flaring 
+   intensity: 2.3 m³/boe, water stress: Extremely High (WRI). Rafco aims for top quartile 
+   (28 tCO2e/SAR M) by 2027."
+```
+
+2. **CONTEXT-AWARE AI ASSISTANT (ISSB-Expert)**:
+   - **Primary lens**: ISSB S1/S2 requirements
+   - **Intelligent mapping**: "Your Scope 1 emissions data satisfies: ISSB S2.21(a), GRI 305-1, TCFD Metrics C6.1, Tadawul Environmental KPI #3"
+   - **Factor guidance**: "Use Saudi grid factor 0.619 kg/kWh (IEA 2023, effective 2023-2024). This is 12% higher than UAE due to lower solar penetration."
+   - **Jurisdiction-aware**: "As a Saudi listed company, Tadawul filing due within 4 months of FYE. CMA requires Arabic + English. Template: [link]"
+   - **Scenario analysis help**: "For ISSB S2.15 scenario analysis, I recommend IEA APS (aligns with Vision 2030) and IEA NZE (1.5°C stress test)."
+
+3. **INTELLIGENT DATA UPLOAD (Factor-Aware)**:
+   - File upload triggers extraction
+   - **Auto-selects factors**: "Detected Saudi SEC invoice → Using Saudi grid factor 0.619 kg/kWh (2023 version)"
+   - **Calculates with versioning**: Stores factor_version in structured_metrics
+   - **Maps to ISSB**: "This data populates ISSB S2.21(b) - Scope 2 location-based"
+   - **Quality scoring**: High/Medium/Low based on data source (metered > estimated)
+   - **Creates assurance trail**: Links raw_data → structured_metrics → assurance_evidence
+
+4. **REAL-TIME COMPLIANCE DASHBOARD (Multi-Framework)**:
+```
+   ISSB Compliance: 82% ✅
+   ├─ S1 General: 89% (18/20 requirements)
+   │   └─ Missing: Governance oversight description (S1.6)
+   ├─ S2 Climate: 76% (29/38 requirements)
+       ├─ Complete: Scope 1/2, Targets, Governance ✅
+       └─ Missing: Scenario analysis (S2.15), Scope 3 Cat 11 🔴
+   
+   Regional Compliance:
+   ├─ Saudi Tadawul ESG: 94% - READY FOR FILING ✅
+   │   └─ Arabic translation pending for narrative sections
+   ├─ Vision 2030 KPIs: 71% ⚠️
+       └─ Saudization target: 58% (need 60%)
+   
+   Mapped Standards (Auto-populated from ISSB data):
+   ├─ GRI 2021: 78% (171/220 indicators via ISSB mapping)
+   ├─ TCFD: 91% (fully satisfied via ISSB S2)
+   ├─ SASB Oil & Gas: 85%
+   
+   Assurance Readiness: 67% ⚠️
+   └─ Missing evidence for 8 metrics. Upload source documents to reach 100%.
+```
+
+5. **FRAMEWORK INTELLIGENCE (ISSB-Centric Mapping)**:
+   - **Core engine**: All metrics map to ISSB first
+   - **Cascade mapping**: ISSB → Regional (Tadawul) → Voluntary (GRI, CDP)
+   - **Intelligent transformation**: 
+     * Direct map: Scope 1 emissions → ISSB S2.21(a), GRI 305-1 (identical)
+     * Calculation: ISSB intensity metric → Calculate from revenue data
+     * Aggregation: ISSB requires total Scope 3 → Sum 15 categories
+   - **Compatibility indicators**: "TCFD fully compatible with ISSB S2 - no additional data needed"
+
+6. **PROFESSIONAL REPORT GENERATION (ISSB-First)**:
+   
+   **Report Type 1: ISSB Sustainability Statement (Primary)**
+```
+   Structure (per ISSB S1):
+   ├─ Governance (S1.6-8): Board oversight, management role, controls
+   ├─ Strategy (S1.9-13): Business model, risks & opps, financial impacts
+   ├─ Risk Management (S1.14-17): Identification, assessment, integration
+   ├─ Metrics & Targets (S1.18-22): Performance, targets, progress
+   ├─ Climate Disclosures (ISSB S2): Full section with Scope 1/2/3, scenarios
+```
+   
+   **Report Type 2: Climate Report (ISSB S2 Deep-Dive)**
+   - 40-page standalone on climate
+   - Detailed scenario analysis (IEA pathways)
+   - Transition plan roadmap
+   - Scope 3 breakdown by category
+   
+   **Report Type 3: Saudi CMA/Tadawul Filing**
+   - Regulatory template (Excel + PDF)
+   - Arabic + English bilingual
+   - Vision 2030 KPI tracker
+   - Auto-generated from ISSB data
+   
+   **Report Type 4: GRI-Mapped Report (Optional)**
+   - Traditional GRI structure
+   - Content Index with ISSB cross-refs: "GRI 305-1 → See ISSB S2.21(a), Page 34"
+   - For stakeholders preferring GRI format
+   
+   **All reports**:
+   - Professional Big4-quality design
+   - Charts auto-generated from database
+   - Factor sources cited (builds from factors_registry)
+   - Assurance-ready references
+
+7. **ASSURANCE READINESS TOOLKIT**:
+   - **Evidence index**: Every metric → source document (with hash)
+   - **Calculation transparency**: Show all formulas, factors, versions used
+   - **Sampling frame**: For auditors to select test samples
+   - **ISAE 3410 pack**: ZIP file with:
+     * All source documents
+     * Calculation workbooks
+     * Factor version registry
+     * Boundary definitions
+     * Assumptions log
+   - **Verification tracking**: Flag metrics as "verified" during assurance process
+
+8. **MULTI-JURISDICTION SUPPORT**:
+   - **Auto-loads**: Based on company.country + company.countries_of_operation
+   - **Filing calendar**: "Tadawul ESG due April 30, 2025 (107 days remaining)"
+   - **Language generation**: Arabic for Saudi/UAE/Qatar, English for all, French for Morocco
+   - **Format adaptation**: Excel for Kuwait CMA, PDF for QFCRA, Online portal for ADX
+   - **Regulatory updates**: jurisdiction_profiles.regulatory_notes shown in dashboard
+
+TECHNICAL REQUIREMENTS (Enhanced):
+
+- **Factor calculation engine**: 
+  * Query factors_registry by region + version
+  * Store factor_version with every calculated metric
+  * Enable "recalculate with new factors" when registry updates
+
+- **Scenario analysis module**:
+  * Load scenarios from scenarios_registry
+  * Calculate financial impacts under different pathways
+  * Generate ISSB S2.15-compliant disclosure
+
+- **Bilingual architecture**:
+  * RTL-safe layouts for Arabic
+  * Content translation API (DeepL or Google Translate for initial draft, user edits)
+  * Store both languages in reports.content JSONB
+
+- **Assurance mode**:
+  * When assurance_intent = 'limited' or 'reasonable':
+    - Track data_quality_score on all metrics
+    - Require source documents for >70% of material metrics
+    - Generate assurance_evidence index
+    - Export ISAE-ready package
+
+- **Regulatory deadline tracking**:
+  * Parse jurisdiction_profiles.filing_deadline
+  * Show countdown in dashboard
+  * Send reminders at 90/60/30 days
+
+CRITICAL SUCCESS FACTORS (ISSB-Centric):
+
+1. **ISSB as universal language** - Everything maps to/from ISSB S1/S2
+2. **Regional precision** - Jurisdiction_profiles must be accurate and updated
+3. **Factor versioning** - Auditors care deeply about which factors were used
+4. **Assurance from day 1** - Build evidence trail automatically, not retroactively
+5. **Multi-framework intelligence** - One dataset, 6+ compliant reports
+6. **Quality = Big4** - Reports indistinguishable from Deloitte/KPMG output
+
+POSITIONING (Updated):
+
+"AFAQ is the ISSB-native ESG reporting platform for GCC/MENA companies. We transform complex 
+multi-framework compliance (ISSB, GRI, TCFD, Saudi CMA, UAE regulations) into a single 
+AI-powered workflow. Built on ISSB S1/S2 as the universal standard, with intelligent mapping 
+to 15+ regional and voluntary frameworks. Generate Big4-quality sustainability reports at 
+10% of traditional cost. Audit-ready from day one."
+
+USER EXPERIENCE (ISSB-First):
+
+- Onboarding asks: "What countries do you operate in?" → Auto-loads ISSB + regional requirements
+- Dashboard shows: "ISSB 82%, Saudi Tadawul 94% - Ready to file"
+- AI assistant answers in ISSB terms: "Your question relates to ISSB S2.21 - Greenhouse Gas Emissions"
+- Reports default to ISSB structure, with GRI/TCFD as export options
+- Factor selection automatic: "Using Saudi grid factor (IEA 2023, verified by SEC)"
+
+START WITH:
+1. Deploy complete database schema including jurisdiction_profiles, factors_registry, scenarios_registry
+2. Pre-populate all GCC/MENA jurisdictions and critical emission factors
+3. Authentication + company creation
+4. ISSB-aware onboarding wizard (5 steps with jurisdiction auto-loading)
+5. Dashboard showing ISSB + regional compliance
+6. Context-aware AI assistant (ISSB-expert mode)
+
+Then expand to data upload (with factor versioning), framework mappings, and ISSB-first report generation.
+
+Build this as a production-ready, ISSB-native, multi-jurisdictional platform. No shortcuts. Enterprise-grade from day one.
+
+Ready? Build AFAQ v2 - ISSB Edition.

@@ -1,0 +1,150 @@
+Here’s the call: **add the minimal test alongside your existing code** (don’t replace anything), use it to **prove DB+RLS connectivity**, then fix the main flows incrementally.
+
+Why this is best:
+
+* Zero risk to your current code.
+* Immediate signal on “can we write/read with RLS?”.
+* You can delete the test route later with one command.
+
+Below is exactly what to do and in what order.
+
+---
+
+# ✅ Decision & Plan
+
+**Do this:** Keep your current 25-table schema. **Add** the minimal test route/page we just created to verify fundamentals.
+**Don’t** nuke/replace your existing code.
+
+Once the test works (project row gets created), we’ll:
+
+1. Port onboarding → set `company_id` on inserts (same pattern as the test).
+2. Fix data upload → stamp `company_id`, confirm RLS policies pass.
+3. Re-enable framework UI (it’s read-only; should already work).
+4. Remove the temporary permissive policies we created earlier for legacy tables (lock down or drop unused).
+
+---
+
+# 🔎 What the test needs to exist
+
+* `profiles(user_id uuid primary key, company_id uuid)`
+* `projects(id uuid pk, company_id uuid, name text, fiscal_year int, framework_code text, status text)`
+
+You already created these in our schema steps. If you somehow don’t see them, run in **Supabase → SQL Editor**:
+
+```sql
+-- Create minimal tables ONLY if missing
+create extension if not exists pgcrypto;
+
+create table if not exists public.companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  company_id uuid references public.companies(id) on delete set null,
+  role text default 'owner',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  fiscal_year int,
+  framework_code text,
+  status text default 'draft',
+  created_at timestamptz not null default now()
+);
+
+-- Ensure RLS is on
+alter table public.profiles enable row level security;
+alter table public.projects enable row level security;
+
+-- Simple tenant policies (you already have fuller ones; keep either)
+create policy if not exists profiles_rw_self
+on public.profiles for all to authenticated
+using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create policy if not exists projects_sel on public.projects for select to authenticated
+using (company_id in (select company_id from public.profiles where user_id = auth.uid()));
+create policy if not exists projects_ins on public.projects for insert to authenticated
+with check (company_id in (select company_id from public.profiles where user_id = auth.uid()));
+create policy if not exists projects_upd on public.projects for update to authenticated
+using (company_id in (select company_id from public.profiles where user_id = auth.uid()))
+with check (company_id in (select company_id from public.profiles where user_id = auth.uid()));
+create policy if not exists projects_del on public.projects for delete to authenticated
+using (company_id in (select company_id from public.profiles where user_id = auth.uid()));
+```
+
+If your `profiles` row for your user is missing, link it quickly (replace email):
+
+```sql
+insert into public.companies (name) values ('AFAQ Test Co') on conflict do nothing;
+with u as (
+  select id as user_id from auth.users where email = 'YOU@YOURDOMAIN.COM' limit 1
+)
+insert into public.profiles (user_id, company_id, role)
+select u.user_id, (select id from public.companies order by created_at desc limit 1), 'owner'
+from u
+on conflict (user_id) do nothing;
+```
+
+---
+
+# ▶️ Execute the test setup (if not already done)
+
+In **Replit → Shell**, paste the one-shot block I gave you earlier (it creates the `src/lib/*`, the API route, and the test page).
+Then run:
+
+```bash
+npm run dev
+```
+
+In the browser:
+
+1. Log in.
+2. Go to `/` (we dropped the tester in `src/app/page.tsx`).
+3. Click **Create Project (Test)** → expect `{ ok: true, project: {...} }`.
+
+If you get **403** → your `profiles` row is missing or `company_id` is null (run the linking SQL above).
+If you get **406** → run `select pg_notify('pgrst','reload schema');` then restart the project in Supabase settings.
+
+---
+
+# 🧭 After the test succeeds (the “new direction”)
+
+1. **Onboarding:** in each server action/API route that inserts a row, fetch the user’s `company_id` (like the test) and include it in the insert body. That alone clears most 403s.
+2. **Uploads & data points:** same pattern—every insert must include `company_id` that matches the caller’s profile.
+3. **Frameworks list:** read-only tables already have policies that allow authenticated reads; the dashboard should start showing ISSB rows.
+4. **Remove temp permissive policies** we added on legacy tables or drop those tables entirely if unused (I can give you a safe drop script when you’re ready).
+5. **Types:** regenerate `src/types/database.ts` (you already have the command; rerun it anytime you change schema).
+
+---
+
+# 🧹 Later: how to remove the test route/page
+
+When you’re done with verification, you can delete them cleanly:
+
+**Replit → Shell**
+
+```bash
+rm -f src/app/api/projects/create/route.ts
+git rm -f src/app/api/projects/create/route.ts 2>/dev/null || true
+
+# If you only added the tester to src/app/page.tsx and want your original page back:
+# (skip this if src/app/page.tsx already had other content you need)
+# You can edit it manually, or:
+# echo your original content back into src/app/page.tsx
+```
+
+---
+
+## Bottom line
+
+* **Add alongside** your existing code (✅).
+* **Keep the full schema**, use the **simpler API approach** to validate connectivity (✅).
+* **This is not a rewrite**; it’s a **smoke test** that unlocks the main app fixes step-by-step (✅).
+
+If you want, tell me your **next target flow** (Onboarding, Uploads, Materiality, or Framework ingestion), and I’ll drop in a ready-to-paste Replit block for that module using the same RLS-safe pattern.

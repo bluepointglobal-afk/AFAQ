@@ -1,0 +1,142 @@
+# 🔍 AFAQ Feature Audit - What's Actually Built?
+
+I ran an automated test that checked for specific routes, but I want to clarify what actually exists in this codebase before building more features.
+
+## ✅ CONFIRMED EXISTING:
+Based on the test, these routes work:
+- /dashboard
+- /admin/frameworks
+- /admin/frameworks/upload
+- /admin/frameworks/list
+- /admin/frameworks/validate
+- /onboarding
+
+## ❓ NEED CLARIFICATION:
+
+Please check the codebase and tell me if the following features are built (even if under different route names):
+
+### 1. DATA COLLECTION
+- [ ] Is there a page for uploading ESG data files (utility bills, HR reports, etc.)?
+- [ ] Route path if it exists: _______________
+- [ ] Can users upload files and extract data with AI?
+
+### 2. DATA REVIEW & VERIFICATION
+- [ ] Is there a page to review/verify extracted data points?
+- [ ] Route path if it exists: _______________
+- [ ] Can users approve or reject AI-extracted metrics?
+
+### 3. CALCULATIONS
+- [ ] Is there a page showing calculated emissions/metrics?
+- [ ] Route path if it exists: _______________
+- [ ] Are there calculation functions for Scope 1/2 emissions?
+
+### 4. COMPLIANCE TRACKING
+- [ ] Is there a compliance dashboard showing framework progress?
+- [ ] Route path if it exists: _______________
+- [ ] Does it show gaps and completion percentages?
+
+### 5. REPORT GENERATION
+- [ ] Is there a page to generate ESG reports?
+- [ ] Route path if it exists: _______________
+- [ ] Can it generate PDF reports with AI-written narratives?
+
+### 6. REPORT EDITOR
+- [ ] Is there a report editing page with sections?
+- [ ] Route path if it exists: _______________
+- [ ] Can users edit AI-generated report text?
+
+### 7. TARGETS & INITIATIVES
+- [ ] Is there a page for setting ESG targets?
+- [ ] Route path if it exists: _______________
+- [ ] Can users create initiatives linked to targets?
+
+### 8. GOVERNANCE & CSR
+- [ ] Is there a governance structure page?
+- [ ] Route path if it exists: _______________
+- [ ] Can users manage CSR programs?
+
+### 9. BENCHMARKING
+- [ ] Is there a page comparing metrics to peers?
+- [ ] Route path if it exists: _______________
+
+### 10. MATERIALITY ASSESSMENT
+- [ ] Is there a materiality assessment feature?
+- [ ] Route path if it exists: _______________
+
+### 11. SUPPLIER PORTAL
+- [ ] Is there a supplier data collection feature?
+- [ ] Route path if it exists: _______________
+
+### 12. SETTINGS & INTEGRATIONS
+- [ ] Is there a settings page?
+- [ ] Route path if it exists: _______________
+- [ ] Any API integrations (QuickBooks, Zoho Books)?
+
+## 📊 DATABASE TABLES
+
+Please list all tables in the Supabase database:
+
+Run this query and paste the result:
+```sql
+SELECT table_name 
+FROM information_schema.tables 
+WHERE table_schema = 'public' 
+ORDER BY table_name;
+```
+
+## 🔌 API ROUTES
+
+Please list all API routes in `/app/api/`:
+
+Show me the folder structure:
+```bash
+ls -R app/api/
+```
+
+## 📁 PAGE ROUTES
+
+Please list all page routes in `/app/`:
+
+Show me the folder structure (excluding api):
+```bash
+find app -type f -name 'page.tsx' -o -name 'page.jsx' | grep -v api | sort
+```
+
+## 🎯 SUMMARY REQUEST
+
+After checking, please tell me:
+
+1. **What % is actually built?**
+2. **Which of the 22 modules exist?**
+3. **What's the main missing gap?**
+4. **Are routes named differently than I expected?**
+
+Format your response like:
+
+✅ BUILT:
+- Module 1: Framework Intelligence - COMPLETE (routes: /admin/frameworks/*)
+- Module X: [Name] - COMPLETE/PARTIAL (routes: ___)
+
+❌ NOT BUILT:
+- Module 2: Data Collection - MISSING
+- Module 3: Calculations - MISSING
+...
+
+🗄️ DATABASE TABLES FOUND:
+- companies
+- frameworks_master
+- frameworks_requirements
+...
+(Total: X tables)
+
+🔌 API ENDPOINTS FOUND:
+- GET /api/frameworks
+- POST /api/frameworks/upload
+...
+(Total: X endpoints)
+
+📄 PAGES FOUND:
+- /app/dashboard/page.tsx
+- /app/admin/frameworks/page.tsx
+...
+(Total: X pages)

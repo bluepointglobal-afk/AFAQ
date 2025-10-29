@@ -1,0 +1,83 @@
+# FIX AFAQ ONBOARDING FLOW - CRITICAL BUGS
+
+## PROBLEM
+Onboarding form fails with these errors:
+- 400 error when querying companies table
+- 406 error when querying jurisdiction_profiles with country_code=SA
+
+## ROOT CAUSE
+Database schema and code are misaligned:
+1. jurisdiction_profiles uses 3-letter codes (SAU) but code sends 2-letter (SA)
+2. companies table structure doesn't match what code expects
+
+## YOUR TASK
+
+### 1. FIX JURISDICTION_PROFILES
+The table has country_code='SAU' but code queries country_code='SA'
+
+**Solution:** Update the database data to use 2-letter codes:
+- Go to Supabase SQL Editor
+- Run:
+```sql
+UPDATE jurisdiction_profiles SET country_code = country_code_alpha2 WHERE country_code_alpha2 IS NOT NULL;
+```
+
+### 2. FIX COMPANIES TABLE
+Find the onboarding code that inserts into companies table.
+
+**Check what columns it's trying to insert:**
+- name
+- industry  
+- country
+- company_size
+- user_id
+
+**Then verify these columns exist in Supabase companies table.**
+
+If missing, run in Supabase:
+```sql
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS industry VARCHAR(100);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS country VARCHAR(10);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS company_size VARCHAR(50);
+```
+
+### 3. FIX RLS POLICIES
+The tables have Row Level Security enabled but policies are blocking queries.
+
+Run in Supabase:
+```sql
+ALTER TABLE companies DISABLE ROW LEVEL SECURITY;
+ALTER TABLE jurisdiction_profiles DISABLE ROW LEVEL SECURITY;
+ALTER TABLE projects DISABLE ROW LEVEL SECURITY;
+GRANT ALL ON companies TO authenticated;
+GRANT SELECT ON jurisdiction_profiles TO authenticated, anon;
+```
+
+### 4. TEST THE FIX
+After making changes:
+1. Redeploy the app (click Stop then Run)
+2. Try onboarding again
+3. Check if company saves to database
+
+## EXPECTED RESULT
+- User fills onboarding form
+- Company saves to companies table with user_id
+- User redirects to dashboard
+- No 400 or 406 errors
+
+## FILES TO CHECK
+Look for:
+- Onboarding form component (probably in app/onboarding/ or components/)
+- Supabase client calls that query companies and jurisdiction_profiles
+- API routes that handle onboarding submission
+
+## VERIFICATION
+After fixing, confirm:
+```sql
+SELECT * FROM companies ORDER BY created_at DESC LIMIT 1;
+```
+Should show the newly created company.
+
+Fix this systematically. Start with the database fixes, then verify the code matches the schema.

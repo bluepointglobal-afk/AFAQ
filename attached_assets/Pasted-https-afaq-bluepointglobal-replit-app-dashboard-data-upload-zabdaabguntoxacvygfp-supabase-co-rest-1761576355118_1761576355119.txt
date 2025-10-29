@@ -1,0 +1,110 @@
+https://afaq-bluepointglobal.replit.app/dashboard/data/upload
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+
+Buttons not doing anything…
+
+Dashboard
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+196-37bbe5978802221b.js:21  GET https://zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1 406 (Not Acceptable)
+(anonymous) @ 196-37bbe5978802221b.js:21
+(anonymous) @ 196-37bbe5978802221b.js:21
+await in (anonymous)
+then @ 196-37bbe5978802221b.js:1
+
+
+https://afaq-bluepointglobal.replit.app/dashboard/data/review
+
+Not opening
+
+https://afaq-bluepointglobal.replit.app/dashboard/calculations
+
+Not opening
+
+https://afaq-bluepointglobal.replit.app/dashboard/materiality
+Buttons not doing anything…
+
+https://afaq-bluepointglobal.replit.app/dashboard/compliance
+Not opening
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+
+
+https://afaq-bluepointglobal.replit.app/dashboard/targets
+Not reactive button doing nothing
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+
+https://afaq-bluepointglobal.replit.app/dashboard/benchmarking
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+196-37bbe5978802221b.js:21  GET https://zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1 406 (Not Acceptable)
+(anonymous) @ 196-37bbe5978802221b.js:21
+(anonymous) @ 196-37bbe5978802221b.js:21
+await in (anonymous)
+then @ 196-37bbe5978802221b.js:1
+
+
+https://afaq-bluepointglobal.replit.app/dashboard/governance
+
+Not opening
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+
+
+https://afaq-bluepointglobal.replit.app/dashboard/reports
+Not opening
+
+https://afaq-bluepointglobal.replit.app/admin/frameworks/upload
+When uploading a framework : 
+Failed to insert framework: Could not find the 'applicability_rules' column of 'frameworks_master' in the schema cache
+
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+/settings?_rsc=ol3w9:1  Failed to load resource: the server responded with a status of 404 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+zabdaabguntoxacvygfp.supabase.co/rest/v1/projects?select=id&company_id=eq.fc3c3e60-7349-4f73-b5a2-3057b72461f1&order=created_at.desc&limit=1:1  Failed to load resource: the server responded with a status of 406 ()
+/api/admin/frameworks/ingest:1  Failed to load resource: the server responded with a status of 400 ()
+
+https://afaq-bluepointglobal.replit.app/settings
+
+  GET https://afaq-bluepointglobal.replit.app/settings 404 (Not Found)
+D @ 117-0a4d5ac705a88843.js:1
+rz @ fd9d1056-f5691bb1c0d2755f.js:1
+lj @ fd9d1056-f5691bb1c0d2755f.js:1
+io @ fd9d1056-f5691bb1c0d2755f.js:1
+(anonymous) @ fd9d1056-f5691bb1c0d2755f.js:1
+oZ @ fd9d1056-f5691bb1c0d2755f.js:1
+T @ 117-0a4d5ac705a88843.js:1
+
+All other icons are not working and not responding. 

@@ -1,0 +1,2245 @@
+# 🎯 AFAQ V2 - COMPREHENSIVE UPGRADE SPECIFICATION
+
+**For Replit Agent: This is a complete architectural specification. Generate all code based on these requirements.**
+
+---
+
+## 📋 EXECUTIVE SUMMARY
+
+Transform AFAQ from basic prototype to production-ready enterprise ESG platform with:
+- Multi-tenant architecture with enterprise RBAC
+- AI-powered data extraction and report generation
+- Complete ESG compliance workflow (15 frameworks)
+- Audit-ready provenance tracking
+- Real-time collaboration features
+- Enterprise security (SOC 2 ready)
+
+**Stack:** Next.js 14, Supabase, Groq/Claude/GPT-4, Tailwind, shadcn/ui
+
+---
+
+## 🏗️ SYSTEM ARCHITECTURE
+
+### Core Principles
+1. **Event-driven architecture** - All heavy operations are async with event notifications
+2. **Multi-tenant isolation** - Complete data separation at database/storage/compute levels
+3. **Versioned knowledge** - Every framework, factor, method has versions with provenance
+4. **Immutable audit trail** - Critical operations (calculations, approvals) cannot be modified
+5. **AI model routing** - Task-appropriate model selection (Groq for extraction, Claude for reasoning, GPT-4 for Arabic)
+6. **Data residency enforcement** - Data stays in specified region (KSA/UAE/EU)
+
+### System Layers
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    PRESENTATION LAYER                        │
+│  Next.js 14 App Router + React Components + shadcn/ui      │
+└─────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────┐
+│                      API LAYER                               │
+│  REST Endpoints + Server Actions + Real-time Subscriptions  │
+└─────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────┐
+│                   BUSINESS LOGIC LAYER                       │
+│  12 Domain Modules (Identity, Data, Calc, Report, etc.)    │
+└─────────────────────────────────────────────────────────────┘
+                            ↕
+┌──────────────┬──────────────┬──────────────┬───────────────┐
+│  AI Router   │  Event Bus   │ Cache Layer  │  Queue System │
+│  (3 models)  │  (Realtime)  │   (Redis)    │   (Worker)    │
+└──────────────┴──────────────┴──────────────┴───────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────┐
+│                   PERSISTENCE LAYER                          │
+│    Supabase PostgreSQL + Storage + Auth                     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 📊 DATABASE ARCHITECTURE
+
+### Table Groups
+
+#### 1. IDENTITY & ACCESS (7 tables)
+**organizations** - Company tenant records
+- Fields: id, name, type (Listed/Private/PE), country, industry, size, tier (core/pro/enterprise), data_region (KSA/UAE/EU), features[], fiscal_year_end, timestamps
+- Purpose: Root tenant entity, determines access scope and feature flags
+
+**entities** - Subsidiaries/operating companies within organization
+- Fields: id, org_id, name, legal_entity_id, country, operational (bool), consolidation_method (Full/Equity/None), parent_entity_id
+- Purpose: Support multi-entity consolidation for group reporting
+
+**teams** - Workspaces within organization
+- Fields: id, org_id, name, purpose, entity_ids[]
+- Purpose: Segment users by functional teams (sustainability team, finance team, etc.)
+
+**users** - User accounts linked to auth.users
+- Fields: id (FK to auth.users), org_id, email, full_name, role (enum), team_ids[], locale (en/ar), mfa_enabled, last_login
+- Purpose: User profiles with role-based permissions
+
+**roles** - Not a table, use ENUM: Owner, Admin, SustainabilityManager, DataCollector, Reviewer, Auditor
+
+**permissions** - Permission definitions per role
+- Fields: id, role, resource (reports/data/frameworks), action (create/read/update/delete/approve), scope (own/team/org)
+- Purpose: Define what each role can do
+
+**audit_log** - Global audit trail (append-only)
+- Fields: id, timestamp, org_id, user_id, action (CREATE/UPDATE/DELETE/APPROVE), resource_type, resource_id, field, old_value_hash, new_value_hash, reason, ip_address, user_agent, correlation_id
+- Purpose: Compliance audit trail, cannot be deleted
+
+#### 2. FRAMEWORK INTELLIGENCE (5 tables)
+**jurisdiction_profiles** - Country-specific regulations
+- Fields: id, country_code (ISO), authority, mandatory_framework_ids[], voluntary_framework_ids[], filing_formats (JSON), filing_deadlines (JSON), language_requirements[], assurance_level (None/Limited/Reasonable), data_residency_required (bool), version, effective_from, effective_to, source_uri, checksum
+- Purpose: Define what's mandatory per country (e.g., KSA requires ISSB + Tadawul ESG)
+- Example: Saudi Arabia → Mandatory: [ISSB S1/S2, Tadawul ESG], Filing: Excel to CMA by March 31
+
+**frameworks_master** - All ESG frameworks/standards
+- Fields: id, code (e.g., ISSB_S1_2024), name, version, type (Mandatory/Voluntary/Industry), issuing_body, jurisdiction (null=global), materiality_mode (Financial/Impact/Double), effective_from, status (Draft/Active/Superseded/Archived), supersedes (id), description, source_uri, checksum
+- Purpose: Registry of all frameworks (ISSB, GRI, TCFD, SASB, local regulations)
+
+**frameworks_requirements** - Individual disclosure requirements within frameworks
+- Fields: id, framework_id, code (e.g., ISSB.S1.14), category (E/S/G), title, description, disclosure_level (Brief/Detailed/Comprehensive), mandatory (bool), guidance_uri, data_requirements (JSON: metrics[], qualitative[], policies[]), evidence_types[], calculation_method_ids[]
+- Purpose: Granular requirements to check off for compliance
+- Example: ISSB S1.14 "Climate-related risks and opportunities" → requires: risk assessment narrative, scenario analysis, quantified financial impacts
+
+**frameworks_mappings** - Cross-framework intelligence (the "magic")
+- Fields: id, source_requirement_id, target_requirement_id, canonical_metric (e.g., scope_1_emissions), transformation_type (Direct/Calculate/Aggregate/Convert), transformation_formula, transformation_notes, confidence (0-1), validated_by, validated_at
+- Purpose: One data point satisfies multiple requirements across frameworks
+- Example: Scope 1 emissions → satisfies GRI 305-1, ISSB S2.29, TCFD Metrics & Targets, Tadawul ESG E1
+
+**framework_applicability_cache** - Pre-computed "what applies to you"
+- Fields: id, org_id, applicable_frameworks (JSON), reasoning (JSON), last_computed
+- Purpose: Performance cache - don't re-compute applicability every time
+
+#### 3. FACTORS & METHODS (3 tables)
+**factor_registry** - Emission factors, conversion factors, GWPs
+- Fields: id, family (GHG/Energy/Water/Waste), name (e.g., diesel_combustion_ef), value, unit, region (Global/KSA/UAE), source (IPCC AR6/IEA/DEFRA), source_uri, version, effective_from, effective_to, uncertainty (±%), notes, checksum
+- Purpose: Versioned factors for calculations (e.g., diesel emits 2.68 kgCO2e/liter per IPCC AR6)
+- Must support regional adjustments (Saudi diesel vs UAE diesel different carbon intensity)
+
+**method_registry** - Calculation methodologies
+- Fields: id, name (e.g., scope_1_stationary_combustion), description, formula (string), input_parameters (JSON array), output_unit, applicable_framework_ids[], version, source_uri, checksum
+- Purpose: Codified calculation formulas auditors can verify
+- Example: Scope 1 = (fuel_consumption × emission_factor) / 1000, inputs: [fuel_consumption (liters), emission_factor (kgCO2e/liter)]
+
+**scenario_registry** - Climate scenarios (NGFS, IEA)
+- Fields: id, name (NGFS Orderly Transition), source, pathway (1.5°C/2°C/4°C), timeframe (2030/2050), assumptions (JSON), version
+- Purpose: Support climate scenario analysis requirements (TCFD, ISSB S2)
+
+#### 4. DATA COLLECTION (2 tables + file storage)
+**uploaded_files** - File metadata (actual files in Supabase Storage)
+- Fields: id, org_id, entity_id, filename, mime_type, size_bytes, storage_region (KSA/UAE/EU), storage_uri (s3://...), content_hash (SHA-256), classification (EnergyBill/EmissionReport/HR_Data/Policy/Unknown), extraction_status (Pending/Processing/Complete/Failed), extraction_confidence (0-1), extraction_metadata (JSON), uploaded_by, uploaded_at
+- Purpose: Track all uploaded evidence documents
+- Trigger AI extraction on upload → populate data_points
+
+**data_points** - Canonical data model (all ESG metrics)
+- Fields: id, org_id, entity_id, metric_name (standardized: scope_1_emissions, employee_count, water_withdrawal_m3), value (numeric), unit, period_type (Calendar/Fiscal), period_start, period_end, period_label (FY2024), source_type (File/Manual/API/Calculated/Supplier), source_file_id, source_locator (JSON: page/sheet/cell), extraction_method (AI/Manual/Formula), confidence (0-1), verified (bool), verified_by, verified_at, validation_issues (JSON array), evidence_file_ids[], notes, created_by, created_at, updated_by, updated_at, version (int), immutable (bool - locked after approval)
+- Purpose: Central store for all ESG data, with full lineage
+- Unique constraint: (org_id, entity_id, metric_name, period_start, period_end)
+- Index on: org_id, entity_id, metric_name, period
+
+#### 5. CALCULATION ENGINE (2 tables)
+**calculations** - Computed metrics with full provenance
+- Fields: id, org_id, entity_id, metric_name, method_id, method_version, input_data_point_ids[], input_factor_ids[], parameters (JSON), formula (string), intermediate_steps (JSON: step-by-step), result (numeric), unit, uncertainty (±%), data_quality (High/Medium/Low), completeness (0-1), validation_status (Pass/Warning/Fail), validation_issues (JSON), calculated_at, calculated_by (user_id or 'system'), supersedes (id - for recalculations), immutable (bool), checksum (SHA-256 of inputs+method+result)
+- Purpose: Auditable calculations with "show your work"
+- Example: Scope 1 calc references diesel_consumption data_point, diesel_ef factor, method v1.2, shows (10000L × 2.68) / 1000 = 26.8 tCO2e
+
+**aggregated_metrics** - Rollups across entities/periods
+- Fields: id, org_id, entity_ids[], metric_name, aggregation_method (Sum/WeightedAverage), total, unit, breakdown (JSON: by entity/source/location), period_start, period_end, calculation_ids[]
+- Purpose: Group-level metrics (all subsidiaries combined)
+
+#### 6. MATERIALITY ASSESSMENT (3 tables)
+**materiality_assessments** - Complete assessment records
+- Fields: id, org_id, period_start, period_end, mode (Financial/Impact/Double), status (Draft/UnderReview/Approved), methodology (text), approved_by, approved_at, version
+- Purpose: Track materiality determination process
+
+**stakeholders** - Stakeholder groups engaged
+- Fields: id, assessment_id, category (Investors/Employees/Customers/Communities/Regulators), subcategory, engagement_method (Survey/Interview/Workshop/Secondary), sample_size, weight (importance 0-1)
+- Purpose: Document who was consulted
+
+**material_topics** - ESG topics scored for materiality
+- Fields: id, assessment_id, name (e.g., "Climate change adaptation"), category (E/S/G), financial_materiality_score (1-5), financial_impacts (JSON: risks[], opportunities[]), financial_rationale (text), impact_materiality_score (1-5), affected_stakeholder_ids[], impact_description, impact_rationale, is_material (bool), priority (Critical/High/Medium/Low), peer_coverage (% of peers reporting), regulatory_requirement (bool), stakeholder_mentions (count), related_framework_ids[], related_requirement_ids[], disclosure_commitment (text)
+- Purpose: Drive what gets reported (only material topics need detailed disclosure)
+- ISSB: Material if financial_score > 3, GRI: Material if impact_score > 3, Double: Material if either > 3
+
+#### 7. COMPLIANCE TRACKING (3 tables)
+**compliance_tracking** - Overall status per framework
+- Fields: id, org_id, entity_id, framework_id, period_start, period_end, overall_progress (0-100%), mandatory_complete (%), voluntary_complete (%), regulator_ready (bool), next_deadline, status (OnTrack/AtRisk/Overdue), last_updated
+- Purpose: Dashboard showing compliance readiness
+
+**requirement_statuses** - Status per requirement
+- Fields: id, compliance_tracking_id, requirement_id, status (NotStarted/InProgress/Complete/Blocked), data_coverage (%), missing_data[], evidence_coverage (%), missing_evidence[], assigned_to, due_date
+- Purpose: Granular tracking of what's done/missing
+
+**compliance_gaps** - Actionable gaps
+- Fields: id, compliance_tracking_id, requirement_id, type (MissingData/MissingEvidence/CalculationError/PolicyRequired), severity (Blocker/Warning/Info), description, suggested_action, assigned_to, resolved (bool), resolved_at
+- Purpose: Gap analysis with recommendations ("You need Scope 3 Cat 1 data")
+
+#### 8. REPORT GENERATION (3 tables + exports)
+**reports** - Generated ESG reports
+- Fields: id, org_id, entity_ids[] (consolidation scope), framework_id, period_start, period_end, language (en/ar), status (Draft/UnderReview/Approved/Published), version, materiality_assessment_id, compliance_tracking_id, generated_at, generated_by, reviewed_by[], approved_by, approved_at, immutable (bool - locked after publish)
+- Purpose: Report container
+
+**report_sections** - Individual report sections
+- Fields: id, report_id, requirement_id (maps to framework requirement), title, order_index, content_type (Narrative/Table/Chart/Policy/Footnote), text (rich text), ai_generated (bool), citations (JSON: data_point refs), table_data (JSON), chart_config (JSON), data_point_ids[], calculation_ids[], comment_thread_id, approved (bool), locked (bool)
+- Purpose: Composable report structure
+- Each section links back to data/calculations for traceability
+
+**report_exports** - Export files
+- Fields: id, report_id, format (PDF/Word/HTML/Excel/XBRL), template (which template used), storage_uri, file_hash, generated_at
+- Purpose: Track all exports
+
+#### 9. ASSURANCE PACK (1 table)
+**assurance_packs** - Evidence package for auditors
+- Fields: id, report_id, version, evidence_ledger (JSON: every data_point → source files), factor_provenance (JSON: which factors/versions used), calculation_notebook (JSON: step-by-step for every calc), change_log (JSON: all edits with who/when/why), approval_chain (JSON: who approved what when), generated_at, export_uri (ZIP file location), checksum, immutable (true)
+- Purpose: Complete evidence trail auditors need
+- Auto-generated when report approved
+- Contains: evidence index, factor versions, calculation proofs, change history, approval signatures
+
+#### 10. BENCHMARKING (2 tables)
+**peer_groups** - Anonymous comparison cohorts
+- Fields: id, org_id (who created), name, criteria (JSON: industry[], country[], size_min, size_max, company_type[]), member_count (anon count), last_updated
+- Purpose: Define peer group for comparison
+
+**benchmarks** - Peer statistics
+- Fields: id, peer_group_id, metric_name, unit, period_start, period_end, statistics (JSON: {p10, p25, p50, p75, p90, mean, std_dev}), sample_size
+- Purpose: "Your Scope 1 intensity is 58th percentile vs peers"
+- Network effect: more customers = better benchmarks
+
+#### 11. SUPPLIER PORTAL (2 tables)
+**supplier_invitations** - Request data from suppliers (Scope 3)
+- Fields: id, org_id, supplier_email, supplier_name, scope3_category (1-15), request_type (EmissionsData/ProductLCA/FullESG), due_date, status (Sent/Opened/InProgress/Submitted/Expired), form_template (JSON), sent_at, submitted_at
+- Purpose: Lightweight supplier data collection
+- Start with Category 1 (Purchased Goods) only
+
+**supplier_submissions** - Supplier responses
+- Fields: id, invitation_id, supplier_org_id (if they sign up), data_point_ids[], evidence_file_ids[], quality_score (auto-assessed), validation_issues[], approved_by_buyer (bool), approved_at, normalized (bool - converted to buyer's format)
+- Purpose: Ingest supplier data into buyer's data_points
+
+#### 12. CREDITS & USAGE (4 tables)
+**credit_balances** - Org credit wallet
+- Fields: org_id (PK), balance (int), purchased_total, consumed_total, last_purchase, last_consumption, updated_at
+- Purpose: Track credit balance per org
+
+**credit_transactions** - Credit ledger
+- Fields: id, org_id, type (Purchase/Consumption/Refund/Grant), amount (int), balance_after, description, metadata (JSON), created_at
+- Purpose: Audit trail of all credit movements
+
+**usage_logs** - Metered usage
+- Fields: id, org_id, user_id, resource (AI_Extraction/AI_Report/Calculation/Export/Assurance), operation, credits_consumed, metadata (JSON: file_id, model, tokens), created_at
+- Purpose: Track what consumed credits for billing/profiling
+
+**entitlements** - Subscription limits
+- Fields: org_id (PK), tier, limits (JSON: {reports_per_year, entities, users, data_points, ai_queries, storage_gb}), features[], valid_from, valid_to
+- Purpose: Enforce tier-based limits
+- Check before allowing operations
+
+### Row-Level Security (RLS)
+Enable RLS on ALL tables with org_id. Policy:
+```
+USING (org_id = current_setting('app.current_org_id')::uuid)
+```
+Middleware sets session variable based on authenticated user's org.
+
+### Indexes
+Critical indexes for performance:
+- data_points: (org_id, entity_id, metric_name), (org_id, period_start, period_end)
+- calculations: (org_id, metric_name), (org_id, entity_id)
+- reports: (org_id, framework_id), (org_id, status)
+- audit_log: (org_id, timestamp), (resource_type, resource_id)
+
+---
+
+## 🤖 AI LAYER ARCHITECTURE
+
+### Model Router Pattern
+**Don't hardcode AI providers.** Use a router that selects the best model per task.
+
+**Task → Model Mapping:**
+```
+schema_extract (PDF → structured JSON)          → Groq Llama 3.3 70B (fast, cheap, good at structured output)
+gap_check (identify missing data)               → Claude Sonnet 4 (reasoning, understands compliance)
+calc_explain (explain calculation in plain English) → Groq Llama 3.3 70B (simple task)
+narrative_draft (write disclosure text)         → Claude Sonnet 4 (high-quality writing)
+arabic_polish (translate/polish Arabic content) → GPT-4 (best Arabic quality)
+insight_generate (benchmark insights)           → Claude Sonnet 4 (analytical)
+materiality_suggest (suggest material topics)   → Claude Sonnet 4 (domain knowledge)
+```
+
+### Router Implementation Requirements
+**Service:** `src/lib/ai/router.ts`
+
+**Interface:**
+```typescript
+execute<T>(
+  task: AITask,
+  prompt: string,
+  context: Record<string, any>,
+  schema?: ZodSchema<T>
+) => Promise<T>
+```
+
+**Features:**
+1. **Retry logic** - 3 attempts with exponential backoff
+2. **Schema validation** - All outputs must validate against Zod schema before returning
+3. **Fallback** - If primary model fails, try fallback (e.g., Groq fails → try Claude)
+4. **Cost tracking** - Log tokens/cost to usage_logs
+5. **Error handling** - Structured errors with context
+
+**Schema enforcement is CRITICAL:**
+- Never trust AI output directly
+- Always validate with Zod schema
+- If validation fails, retry with error feedback to model
+- If still fails after 3 tries, escalate to manual review queue
+
+### AI Task Implementations
+**Service:** `src/lib/ai/tasks.ts`
+
+Create wrapper functions for each task:
+
+**extractDataFromFile(fileContent, fileType)**
+- Input: PDF/Excel text content
+- Output: {data_points: [{metric_name, value, unit, period, confidence}]}
+- Prompt includes: metric taxonomy (valid metric names), unit standards, date parsing rules
+- Validation: All values numeric, units from allowed list, confidence 0-1
+
+**suggestMaterialTopics(industry, country, stakeholderInput)**
+- Input: Industry code, country, optional stakeholder feedback
+- Output: [{name, category, rationale, suggested_score}]
+- Prompt includes: Industry-specific standards (e.g., Oil & Gas → GHG intensive), regional expectations
+- Validation: Scores 1-5, categories E/S/G only
+
+**generateNarrative(requirement, data, language)**
+- Input: Requirement description, quantitative data, target language
+- Output: {text: "professional disclosure text"}
+- For Arabic: Use GPT-4, ensure formal business Arabic
+- Include citations to data points in text
+
+**identifyComplianceGaps(framework, availableData, requiredMetrics)**
+- Input: Framework requirements, what data exists, what's needed
+- Output: {gaps: [], recommendations: []}
+- Validation: Gap recommendations must be actionable
+
+### Credit Cost Structure
+Define credit consumption per AI operation:
+- **AI_Extraction** (per file): 10 credits (simple), 50 credits (complex 100+ page)
+- **AI_Report** (per section): 20 credits
+- **AI_Narrative** (per 1000 words): 30 credits
+- **AI_Translation** (Arabic, per 1000 words): 50 credits
+- **AI_Gap_Analysis**: 30 credits
+- **AI_Materiality**: 50 credits
+
+Check credit balance BEFORE starting AI operation. If insufficient, return error.
+
+---
+
+## 📦 MODULE SPECIFICATIONS
+
+### MODULE 1: Identity & Access Control
+
+**Purpose:** Multi-tenant authentication, role-based permissions, team management
+
+**Core Services:**
+- `AuthService` - User authentication, session management
+- `PermissionService` - Check if user can perform action on resource
+- `TeamService` - Team CRUD, user assignment
+- `OrganizationService` - Org settings, feature flags
+
+**Key Flows:**
+
+**1. User Signup Flow**
+```
+1. User signs up with email (Supabase Auth)
+2. System creates user record in users table
+3. If first user in org: assign Owner role, else: assign DataCollector
+4. Send welcome email with onboarding link
+5. Initialize org_settings (default: tier=core, region=GLOBAL)
+```
+
+**2. Permission Check Flow**
+```
+For every protected operation:
+1. Get user context (user, org, role)
+2. Check if user.role has permission for resource:action
+3. If scope=team: verify user in same team as resource
+4. If scope=own: verify user created the resource
+5. Return allow/deny + reason
+```
+
+**3. Multi-Entity Setup**
+```
+Owner can add entities (subsidiaries):
+1. Create entity record with org_id
+2. Link to parent entity if applicable
+3. Set consolidation method (Full/Equity/None)
+4. Users with team_ids including this entity can access its data
+```
+
+**API Endpoints:**
+- POST /api/auth/signup
+- POST /api/auth/signin
+- GET /api/auth/session
+- POST /api/auth/signout
+- GET /api/organizations/current
+- PUT /api/organizations/current
+- GET /api/entities
+- POST /api/entities
+- PUT /api/entities/:id
+- GET /api/teams
+- POST /api/teams
+- PUT /api/teams/:id
+- GET /api/users
+- POST /api/users/invite
+- PUT /api/users/:id/role
+
+**UI Components:**
+- LoginForm, SignupForm
+- OrganizationSettings
+- EntityManager (list, add, edit entities)
+- TeamManager (create teams, assign users)
+- UserRoleSelector (change user roles)
+- PermissionGuard (HOC to protect components)
+
+**Business Rules:**
+- Owner can do everything
+- Only Owner can change billing/tier
+- Only Owner/Admin can invite users
+- DataCollector can only create data in their assigned entities
+- Reviewer can read all, approve reports
+- Auditor is read-only
+
+---
+
+### MODULE 2: Framework Intelligence Engine
+
+**Purpose:** Determine which frameworks apply, manage requirements, provide crosswalk mappings
+
+**Core Services:**
+- `ApplicabilityEngine` - Determine which frameworks mandatory/voluntary for an org
+- `RequirementService` - Get requirements for a framework
+- `MappingService` - Find cross-framework mappings
+- `JurisdictionService` - Get country-specific rules
+
+**Key Flows:**
+
+**1. Framework Applicability**
+```
+Input: org profile (country, industry, type, size)
+Process:
+1. Query jurisdiction_profiles for org.country
+2. Get mandatory_framework_ids
+3. Query industry best practices (e.g., Oil & Gas → SASB Oil & Gas)
+4. If listed company: add exchange requirements (Tadawul ESG if KSA)
+5. Add voluntary standards (GRI, TCFD if financial sector)
+6. Return sorted by priority (Mandatory first, then Voluntary)
+```
+
+**2. Requirement Matching**
+```
+Given a data_point (metric_name):
+1. Query frameworks_mappings where canonical_metric = metric_name
+2. Get all target_requirement_ids this satisfies
+3. Return list of requirements with transformation notes
+4. UI shows: "This data satisfies 4 requirements across 3 frameworks"
+```
+
+**3. Gap Analysis**
+```
+For a given framework:
+1. Get all requirements (mandatory + selected voluntary)
+2. For each requirement, check if data_points exist for required metrics
+3. For each requirement, check if evidence_types uploaded
+4. Mark as Complete/Partial/Missing
+5. Generate prioritized gap list (Mandatory gaps first)
+```
+
+**API Endpoints:**
+- POST /api/frameworks/applicable (body: org profile, returns: frameworks[])
+- GET /api/frameworks/:id/requirements
+- GET /api/frameworks/:id/compliance-status (for org)
+- POST /api/mappings/analyze (body: data_point_ids[], returns: satisfied requirements)
+- GET /api/jurisdictions/:country_code
+
+**UI Components:**
+- FrameworkSelector (multi-select with mandatory/voluntary badges)
+- RequirementChecklist (tree view with % complete)
+- ComplianceGapReport (table of missing items with recommendations)
+- CrosswalkVisualizer (show how one metric → many requirements)
+
+**Data Ingestion:**
+Must support automated framework ingestion:
+1. Upload framework PDF
+2. AI extracts requirements (using extraction task)
+3. Human reviews/edits
+4. Publish to frameworks_requirements table
+5. Run mapping generator to find crosswalks
+
+---
+
+### MODULE 3: Data Collection Engine
+
+**Purpose:** File upload, AI extraction, data validation, evidence linking
+
+**Core Services:**
+- `FileService` - Upload, storage, metadata
+- `ExtractionService` - AI extraction orchestration
+- `ValidationService` - Data quality rules
+- `DataPointService` - CRUD for data_points
+
+**Key Flows:**
+
+**1. File Upload & Extraction**
+```
+1. User uploads PDF/Excel via drag-drop
+2. Store file in Supabase Storage under org_id/uploads/
+3. Compute SHA-256 hash
+4. Create uploaded_files record with status=Pending
+5. Publish file.uploaded event
+6. Background worker picks up event
+7. Download file, extract text
+8. Call AI extractDataFromFile(content, fileType)
+9. Create data_points from extraction (confidence from AI)
+10. Update uploaded_files status=Complete
+11. Publish data.normalized event
+12. UI shows extracted data for user review
+```
+
+**2. Manual Data Entry**
+```
+User fills form:
+- Metric selector (searchable dropdown with descriptions)
+- Value (numeric input with unit selector)
+- Period (date range picker)
+- Entity selector
+- Evidence upload (optional)
+- Notes
+
+On submit:
+- Create data_point with source_type=Manual, confidence=1.0
+- Link evidence_file_ids if uploaded
+- Set verified=false (needs review)
+```
+
+**3. Data Validation**
+```
+Validation rules:
+- Value must be numeric and positive (for most metrics)
+- Unit must match metric (e.g., emissions must be kgCO2e/tCO2e)
+- Period must be complete (start < end, not future)
+- Outlier detection: If value > 3σ from org's historical average, flag as Warning
+- Completeness: If required metric missing, flag as Blocker
+
+Store validation_issues JSON array on data_point
+UI shows badges: ✓ Valid, ⚠ Warning, ✖ Blocker
+```
+
+**4. Data Verification**
+```
+Reviewer role can verify data_points:
+1. View data_point with evidence files side-by-side
+2. Click "Verify" → sets verified=true, verified_by=user.id, verified_at=now
+3. Verified data can be used in calculations
+4. Unverified data shows warning in reports
+```
+
+**API Endpoints:**
+- POST /api/data/upload (multipart/form-data)
+- GET /api/data/files (list uploaded files)
+- GET /api/data/files/:id
+- POST /api/data/files/:id/extract (trigger extraction)
+- POST /api/data/points (create data point)
+- GET /api/data/points (list with filters: entity, metric, period)
+- PUT /api/data/points/:id
+- POST /api/data/points/:id/verify
+- POST /api/data/validate (bulk validation)
+
+**UI Components:**
+- FileUploadZone (drag-drop with progress)
+- ExtractionResults (table of extracted data with confidence scores)
+- DataPointForm (add/edit data manually)
+- DataPointList (filterable table with validation badges)
+- EvidenceViewer (PDF/Excel viewer with highlighting)
+- BulkImport (Excel template upload)
+
+**Edge Cases:**
+- Duplicate data: If same org/entity/metric/period exists, prompt: Overwrite/Keep Both/Cancel
+- Failed extraction: Allow manual entry fallback, mark file for review
+- Large files: Show progress bar, process in chunks
+- Wrong file type: Reject with clear error message
+
+---
+
+### MODULE 4: Calculation Engine
+
+**Purpose:** Compute ESG metrics using versioned factors and methods, maintain full audit trail
+
+**Core Services:**
+- `CalculationService` - Execute calculations
+- `FactorResolver` - Get correct factor for region/year
+- `MethodService` - Manage calculation methods
+- `AggregationService` - Rollup across entities/periods
+
+**Key Flows:**
+
+**1. Calculate Scope 1 Emissions**
+```
+Input: entity_id, period
+Process:
+1. Get fuel consumption data_points for entity/period (diesel, natural gas, etc.)
+2. For each fuel type:
+   a. Resolve emission factor (org.country, fuel type, period.year) from factor_registry
+   b. Get method (scope_1_stationary_combustion) from method_registry
+   c. Execute formula: emissions = (consumption × factor) / 1000
+   d. Store intermediate step: "Diesel: 10000 L × 2.68 kgCO2e/L = 26,800 kg = 26.8 tCO2e"
+3. Sum all fuel types
+4. Create calculation record with:
+   - input_data_point_ids[] (all fuel consumption points)
+   - input_factor_ids[] (all factors used)
+   - formula (full expression)
+   - intermediate_steps[] (step-by-step)
+   - result (total emissions)
+   - checksum (hash of all inputs + result)
+5. Mark as immutable if data verified and approved
+```
+
+**2. Calculation Recalculation Trigger**
+```
+When factor_registry updates (new IPCC AR6 version):
+1. Publish factor.updated event
+2. Identify all calculations using old factor
+3. Queue recalculation jobs
+4. Execute with new factor version
+5. Create new calculation records (supersedes=old_calc_id)
+6. Update data_points that reference calculations
+7. Notify orgs: "Your emissions recalculated with latest factors"
+```
+
+**3. Aggregation Across Entities**
+```
+For group-level reporting (parent + all subsidiaries):
+1. Get all entity_ids in consolidation scope
+2. Get calculations for metric across all entities
+3. Apply consolidation method:
+   - Full consolidation: Sum 100% of subsidiary
+   - Equity method: Sum ownership_percentage × subsidiary_value
+4. Create aggregated_metric record with breakdown by entity
+5. Use in consolidated reports
+```
+
+**Calculation Methods to Implement:**
+
+**Environmental:**
+- scope_1_direct_emissions (stationary + mobile combustion)
+- scope_2_location_based (electricity × grid factor)
+- scope_2_market_based (electricity × supplier factor or grid average)
+- scope_3_category_1 (purchased goods: spend-based, supplier-specific, or average)
+- energy_consumption (fuel + electricity in MJ or MWh)
+- water_withdrawal (by source: municipal, groundwater, surface)
+- water_discharge (by destination and quality)
+- waste_generated (by type: hazardous, non-hazardous)
+- waste_diverted (recycling, composting, energy recovery)
+- emissions_intensity (per revenue, per employee, per production unit)
+
+**Social:**
+- workforce_composition (by gender, age, contract type)
+- turnover_rate (new hires, departures, rate)
+- training_hours (total, average per employee)
+- injury_rate (LTIFR: lost time injury frequency rate)
+- fatality_rate (per 200,000 hours)
+- diversity_ratio (women in management, board)
+
+**Governance:**
+- board_composition (size, independence, diversity)
+- ethics_violations (reported, substantiated)
+- corruption_incidents (proven cases)
+
+**API Endpoints:**
+- POST /api/calculations/compute (body: {entity_id, metric_name, period})
+- GET /api/calculations/:id
+- POST /api/calculations/recalculate (trigger recalc for org)
+- GET /api/calculations/methods (list available methods)
+- POST /api/calculations/aggregate (body: {entity_ids, metric_name})
+
+**UI Components:**
+- CalculationDashboard (list of calculations with status)
+- CalculationDetail (show formula, inputs, steps, result)
+- CalculationNotebook (Jupyter-style step-by-step breakdown)
+- RecalculationQueue (pending recalcs with progress)
+- FormulaEditor (for admins to add custom methods)
+
+**Business Rules:**
+- Only use verified data_points in official calculations
+- Never modify immutable calculations (create new version instead)
+- Always store which factor/method versions used
+- If input data changes, invalidate dependent calculations
+- Calculations for Scope 3 can use default factors if supplier data unavailable (but mark as "estimated")
+
+---
+
+### MODULE 5: Materiality Assessment Engine
+
+**Purpose:** Determine material ESG topics through stakeholder engagement and impact analysis
+
+**Core Services:**
+- `MaterialityService` - Run assessments
+- `StakeholderService` - Manage stakeholder engagement
+- `TopicService` - Suggest and score topics
+- `MatrixGenerator` - Create materiality matrix visualization
+
+**Key Flows:**
+
+**1. Start New Assessment**
+```
+1. User creates assessment for fiscal year
+2. Select materiality mode:
+   - Financial (ISSB): Impact on company's financial performance
+   - Impact (GRI): Impact on environment/society
+   - Double (EU CSRD): Both
+3. Define stakeholder groups to engage (Investors, Employees, Customers, etc.)
+4. AI suggests initial topic list based on industry + country
+5. User reviews, adds custom topics
+6. Send stakeholder surveys (internal users + external via supplier portal)
+```
+
+**2. Topic Scoring**
+```
+For each topic:
+
+Financial Materiality (ISSB lens):
+- Score 1-5: How much could this topic affect company's cash flows, access to capital, cost of capital?
+- Document risks (regulatory fines, asset stranding, reputation damage)
+- Document opportunities (new markets, efficiency gains, competitive advantage)
+- Consider timeframe (short <2yr, medium 2-5yr, long >5yr)
+
+Impact Materiality (GRI lens):
+- Score 1-5: How significant is the company's impact on this topic?
+- Identify affected stakeholders
+- Describe positive impacts (job creation, community investment)
+- Describe negative impacts (pollution, human rights risks)
+
+Determination:
+- Topic is material if either score >= 3 (threshold can be configured)
+- Priority: Critical (both > 4), High (one > 4), Medium (one 3-4), Low (<3 both)
+```
+
+**3. Matrix Generation**
+```
+Output: 2D scatter plot
+- X-axis: Financial materiality score
+- Y-axis: Impact materiality score
+- Quadrants:
+  - Top-right: High financial + impact (CRITICAL - report extensively)
+  - Top-left: Low financial, high impact (report under GRI)
+  - Bottom-right: High financial, low impact (report under ISSB)
+  - Bottom-left: Low both (monitor, no detailed disclosure needed)
+- Each topic plotted as bubble (size = stakeholder mentions)
+```
+
+**4. Link to Reporting**
+```
+Material topics drive reporting:
+1. For each material topic, identify related frameworks/requirements
+2. Auto-populate compliance tracker with these requirements
+3. Filter report sections to show only material topics
+4. Provide materiality statement in report introduction
+```
+
+**AI Assistance:**
+- Suggest topics based on industry benchmarks
+- Draft rationale text for why topic is material
+- Identify peer coverage (% of industry reporting on this)
+- Suggest data collection priorities
+
+**API Endpoints:**
+- POST /api/materiality/assessments (create new)
+- GET /api/materiality/assessments/:id
+- POST /api/materiality/topics/suggest (AI suggests)
+- PUT /api/materiality/topics/:id (score topic)
+- GET /api/materiality/matrix/:assessment_id (get visualization data)
+- POST /api/materiality/assessments/:id/approve
+
+**UI Components:**
+- MaterialityWizard (step-by-step assessment)
+- StakeholderSurvey (embedded survey form)
+- TopicScoreCard (dual-slider for financial + impact)
+- MaterialityMatrix (interactive D3.js visualization)
+- TopicDetailPanel (expand topic to see full analysis)
+- PeerBenchmark (show % of peers reporting)
+
+**Business Rules:**
+- Assessment must be approved before use in reports
+- One active assessment per reporting period
+- Must re-assess annually or when business model changes materially
+- Stakeholder engagement must be documented (who, when, how)
+- For double materiality: If either score >= 3, report under both standards
+
+---
+
+### MODULE 6: Compliance Tracking Engine
+
+**Purpose:** Track completion status against framework requirements, identify gaps, recommend actions
+
+**Core Services:**
+- `ComplianceService` - Calculate status
+- `GapAnalyzer` - Identify missing items
+- `RecommendationEngine` - Suggest next actions
+- `DeadlineMonitor` - Alert on approaching deadlines
+
+**Key Flows:**
+
+**1. Initialize Compliance Tracking**
+```
+When org selects frameworks:
+1. Create compliance_tracking record per framework
+2. Create requirement_statuses for all requirements (mandatory + selected voluntary)
+3. Set all to NotStarted initially
+4. Calculate next_deadline from jurisdiction_profiles
+```
+
+**2. Real-time Status Updates**
+```
+Listen to events:
+- data.validated → Recompute data_coverage for related requirements
+- calculation.completed → Recompute requirements needing this calc
+- report_section.approved → Mark requirement as Complete
+
+For each requirement:
+- data_coverage = (data_points_present / data_points_required) × 100%
+- evidence_coverage = (evidence_files_uploaded / evidence_types_required) × 100%
+- status = Complete if both 100%, InProgress if partial, NotStarted if 0%, Blocked if validation errors
+```
+
+**3. Gap Analysis**
+```
+For framework compliance:
+1. Query all requirement_statuses where status != Complete
+2. Group by severity:
+   - Blocker: Mandatory requirement, 0% coverage, deadline <30 days
+   - Warning: Mandatory requirement, <50% coverage
+   - Info: Voluntary requirement missing
+3. For each gap, generate suggested_action:
+   - MissingData → "Upload [file type] or enter manually in [form link]"
+   - MissingEvidence → "Upload supporting document for [requirement]"
+   - CalculationError → "Fix data quality issues in [data_point list]"
+   - PolicyRequired → "Draft and upload [policy name]"
+4. Assign to responsible user (SustainabilityManager for data gaps, Admin for policies)
+```
+
+**4. Deadline Monitoring**
+```
+Background job runs daily:
+1. Check all compliance_tracking records
+2. If next_deadline - today < 90 days: status = AtRisk
+3. If next_deadline - today < 30 days: status = Overdue (send email alert)
+4. Calculate estimated completion date:
+   - avg_progress_per_week = progress_delta / weeks_elapsed
+   - weeks_remaining = (100 - current_progress) / avg_progress_per_week
+   - If estimated_completion > deadline: Alert management
+```
+
+**Dashboard Metrics:**
+- Overall compliance readiness: "78% ready across 3 frameworks"
+- Mandatory vs voluntary: "Mandatory: 85% complete, Voluntary: 45% complete"
+- Critical gaps: "3 blockers, 12 warnings"
+- Regulator ready: Boolean badge (green if mandatory 100% + evidence attached)
+- Days to deadline: "47 days until filing due"
+
+**API Endpoints:**
+- GET /api/compliance/status (overall dashboard)
+- GET /api/compliance/:framework_id/details (per framework breakdown)
+- GET /api/compliance/gaps (list of gaps)
+- POST /api/compliance/gaps/:id/resolve (mark gap resolved)
+- GET /api/compliance/deadlines (upcoming deadlines)
+
+**UI Components:**
+- ComplianceDashboard (overview with % complete, charts)
+- FrameworkStatusCard (one per framework with progress bar)
+- GapList (filterable/sortable table with assign actions)
+- RequirementExplorer (tree view of requirements with checkmarks)
+- DeadlineCalendar (visual calendar with deadlines marked)
+- ReadinessChecklist (printable checklist for manual review)
+
+**Business Rules:**
+- Mandatory requirements must be 100% before publishing report
+- Voluntary requirements can be partial or skipped (marked N/A)
+- Deadlines are jurisdiction-specific (e.g., KSA CMA: March 31 for Dec 31 year-end)
+- If framework superseded, migrate status to new version automatically
+
+---
+
+### MODULE 7: Report Generation Engine
+
+**Purpose:** Generate professional ESG reports using AI and templates
+
+**Core Services:**
+- `ReportService` - Create and manage reports
+- `TemplateEngine` - Populate framework templates
+- `ContentGenerator` - AI writes narratives
+- `ExportService` - PDF/Word/HTML generation
+
+**Key Flows:**
+
+**1. Generate Report**
+```
+User initiates report generation:
+1. Select framework (ISSB S1, GRI, etc.)
+2. Select entities (single or consolidated)
+3. Select period (fiscal year)
+4. Select language (English or Arabic)
+
+System process:
+1. Load report template for framework
+2. For each template section:
+   a. Query requirement from frameworks_requirements
+   b. Check if material (from materiality_assessment)
+   c. If not material: Skip section OR insert "Not material for this organization"
+   d. If material:
+      - Query related data_points and calculations
+      - If qualitative section: Call AI generateNarrative(requirement, data, language)
+      - If quantitative section: Populate table with values
+      - Add footnotes with citations to sources
+3. Generate table of contents with page numbers
+4. Create executive summary (AI-generated)
+5. Add GRI content index or ISSB cross-reference table
+6. Insert charts (emissions trend, breakdown by source, etc.)
+7. Save as report record with sections[]
+8. Set status = Draft
+```
+
+**2. Review & Edit Flow**
+```
+Collaborative editing:
+1. Report Owner/Admin reviews draft
+2. Can edit AI-generated text inline
+3. Can add comments on sections (like Google Docs comments)
+4. Can lock sections to prevent further edits
+5. Can assign sections to different team members for review
+6. Once all sections approved individually, report can be marked Complete
+```
+
+**3. Approval Workflow**
+```
+Configured approval chain:
+- SustainabilityManager must approve first
+- CFO must approve second
+- CEO must approve final
+
+Process:
+1. SustainabilityManager clicks "Send for Approval"
+2. CFO receives notification
+3. CFO reviews, can Request Changes or Approve
+4. If approved, moves to CEO
+5. CEO approves → report status = Approved, immutable = true
+6. No further edits allowed (must create new version if needed)
+7. Trigger assurance pack generation
+```
+
+**4. Export Options**
+```
+Formats:
+- PDF: Professional layout, branded header/footer, page numbers
+- Word (DOCX): Editable format for manual final touches
+- HTML: Web publication
+- Excel: Data tables only (for regulator submission)
+- XBRL: Structured data (for regulatory filing systems)
+
+Each export:
+- Stores file in Supabase Storage
+- Creates report_exports record with hash
+- Hash must match if re-generated (proves no tampering)
+```
+
+**Templates Structure:**
+Each framework has a JSON template defining sections:
+```json
+{
+  "framework_id": "uuid",
+  "sections": [
+    {
+      "order": 1,
+      "requirement_id": "uuid",
+      "title": "Organizational Overview",
+      "content_type": "narrative",
+      "guidance": "Describe your organization's structure, operations, and value chain",
+      "required_data": ["employee_count", "revenue", "countries_of_operation"],
+      "word_count_min": 200,
+      "word_count_max": 500
+    },
+    {
+      "order": 2,
+      "requirement_id": "uuid",
+      "title": "Scope 1 and 2 Emissions",
+      "content_type": "table",
+      "required_data": ["scope_1_emissions", "scope_2_location", "scope_2_market"],
+      "table_format": {
+        "rows": ["Scope 1", "Scope 2 (location-based)", "Scope 2 (market-based)", "Total"],
+        "columns": ["Current Year (tCO2e)", "Prior Year (tCO2e)", "% Change"]
+      }
+    }
+  ]
+}
+```
+
+**Bilingual Support (Arabic):**
+- For Arabic exports:
+  - AI translates narrative sections via GPT-4
+  - Numbers remain in Western Arabic numerals
+  - Right-to-left text direction
+  - Arabic-specific fonts
+  - Professional business Arabic tone
+  - Date formats localized (Hijri calendar option)
+
+**API Endpoints:**
+- POST /api/reports/generate (create new report)
+- GET /api/reports/:id
+- PUT /api/reports/:id/sections/:section_id (edit section)
+- POST /api/reports/:id/approve (submit for approval)
+- POST /api/reports/:id/export (body: {format: PDF/Word/HTML})
+- GET /api/reports/:id/versions (version history)
+- POST /api/reports/:id/publish (final publish action)
+
+**UI Components:**
+- ReportWizard (step-by-step report creation)
+- ReportEditor (rich text editor with sections sidebar)
+- SectionCard (expandable section with edit/comment/approve actions)
+- DataTable (editable table with source links)
+- ChartBuilder (configure charts from data)
+- CommentThread (discussion on sections)
+- ApprovalTimeline (visualize approval status)
+- ExportModal (select format and branding options)
+
+**Business Rules:**
+- Must have approved materiality assessment before generating report
+- Must have >80% data coverage for mandatory requirements
+- Cannot publish without all mandatory sections complete
+- Once published, report is immutable (create new version for edits)
+- Each export must have unique hash (detect tampering)
+- Narrative sections must cite data sources (footnotes)
+
+---
+
+### MODULE 8: Assurance Pack Generator
+
+**Purpose:** Auto-generate complete evidence package for external auditors
+
+**Core Services:**
+- `AssuranceService` - Generate pack
+- `EvidenceLinker` - Map data → sources
+- `ProvenanceTracker` - Track factor/method versions
+- `NotebookGenerator` - Create calculation notebooks
+
+**Key Flows:**
+
+**1. Generate Assurance Pack**
+```
+Triggered when report approved:
+1. Query all data_points referenced in report sections
+2. For each data_point:
+   a. Get source file (from source_file_id)
+   b. Get source locator (page/sheet/cell)
+   c. Get verified_by user
+   d. Build evidence entry: {
+        metric: "scope_1_emissions",
+        value: 134.5,
+        unit: "tCO2e",
+        source: "Utility Bills 2024.pdf page 3",
+        verified_by: "john@company.com",
+        verified_at: "2024-01-15"
+      }
+3. Build evidence_ledger JSON array
+
+4. Query all calculations referenced in report
+5. For each calculation:
+   a. Get method (with version)
+   b. Get all factors used (with versions, sources, dates)
+   c. Build factor_provenance: [{
+        factor: "diesel_ef",
+        value: 2.68,
+        unit: "kgCO2e/liter",
+        source: "IPCC AR6 Table 2.3",
+        version: "2021",
+        used_in: ["calc-123", "calc-456"]
+      }]
+   d. Build calculation_notebook: [{
+        metric: "scope_1_emissions",
+        formula: "(diesel_liters × diesel_ef + gas_m3 × gas_ef) / 1000",
+        inputs: {
+          diesel_liters: {value: 10000, source: "data-point-789"},
+          diesel_ef: {value: 2.68, source: "factor-abc"},
+          gas_m3: {value: 50000, source: "data-point-790"},
+          gas_ef: {value: 2.154, source: "factor-def"}
+        },
+        steps: [
+          "Diesel emissions = 10000 × 2.68 = 26,800 kg",
+          "Gas emissions = 50000 × 2.154 = 107,700 kg",
+          "Total = 26,800 + 107,700 = 134,500 kg = 134.5 tCO2e"
+        ],
+        result: 134.5
+      }]
+
+6. Query audit_log for all changes to report, data_points, calculations
+7. Build change_log: [{
+      timestamp: "2024-01-15T10:00:00Z",
+      user: "sarah@company.com",
+      action: "Updated",
+      resource: "data_points/uuid",
+      field: "value",
+      old_value: "135.2",
+      new_value: "134.5",
+      reason: "Corrected based on revised supplier invoice"
+    }]
+
+8. Build approval_chain from report approvals
+
+9. Create assurance_pack record with all JSON
+10. Generate ZIP file containing:
+    - assurance_pack.json (main file)
+    - evidence_files/ (all source PDFs/Excels)
+    - calculation_workbook.xlsx (calculations in spreadsheet)
+    - audit_trail.pdf (formatted change log)
+11. Upload ZIP to storage
+12. Compute SHA-256 hash of ZIP
+13. Mark assurance_pack as immutable
+```
+
+**2. Auditor Access**
+```
+Share pack with external auditor:
+1. Generate time-limited pre-signed URL (expires in 7 days)
+2. Send URL via email to auditor
+3. Auditor downloads ZIP
+4. Auditor verifies hash matches
+5. Auditor reviews evidence ledger
+6. Auditor traces data_point → source file → calculation → report
+7. Auditor provides sign-off (external to system)
+```
+
+**What Auditors Need (must all be in pack):**
+- Complete data lineage (every number → original source)
+- Factor provenance (which emission factor, from which database, which version)
+- Calculation transparency (show-your-work step-by-step)
+- Change history (what changed, who changed it, why)
+- Approval evidence (who approved report, when, what role)
+- Data quality assessments (confidence scores, validation results)
+- Policy documents (uploaded policies referenced in report)
+- Materiality documentation (how topics were determined material)
+
+**API Endpoints:**
+- POST /api/assurance/generate (for report_id)
+- GET /api/assurance/:pack_id
+- GET /api/assurance/:pack_id/download (pre-signed URL)
+- POST /api/assurance/:pack_id/share (email to auditor)
+
+**UI Components:**
+- AssurancePackViewer (explore pack contents)
+- EvidenceTracer (click any number → see full lineage)
+- CalculationNotebook (Jupyter-style step-by-step)
+- ChangeLogViewer (timeline of changes)
+- ProvenanceGraph (visual graph showing data flow)
+
+**Business Rules:**
+- Pack can only be generated for Approved reports
+- Pack is immutable once generated
+- Pack must include ALL referenced sources (no broken links)
+- If source file deleted, cannot generate pack (must restore file first)
+- Hash must be verifiable (auditor can recompute and verify no tampering)
+
+---
+
+### MODULE 9: Benchmarking Engine
+
+**Purpose:** Anonymous peer comparisons to show relative performance
+
+**Core Services:**
+- `PeerGroupService` - Define comparison cohorts
+- `BenchmarkService` - Calculate statistics
+- `InsightGenerator` - AI-generated insights
+
+**Key Flows:**
+
+**1. Create Peer Group**
+```
+System auto-creates peer groups:
+Criteria:
+- Industry (SASB sector)
+- Country (or region: GCC, MENA, Global)
+- Size (SME, Medium, Large)
+- Company type (Listed, Private, PE-backed)
+
+Example groups:
+- "Oil & Gas / Saudi Arabia / Large"
+- "Financial Services / GCC / Medium"
+- "Manufacturing / MENA / All sizes"
+
+Membership:
+- Org automatically added to matching groups
+- Cannot see who else is in group (anonymized)
+- Can see member_count
+```
+
+**2. Calculate Benchmarks**
+```
+For each metric (e.g., scope_1_intensity = emissions per SAR revenue):
+1. Query all calculations for this metric across peer group
+2. Filter to same period (FY2024)
+3. Anonymize (strip org identifiers)
+4. Calculate statistics:
+   - p10 (top 10% - best performers)
+   - p25 (top quartile)
+   - p50 (median)
+   - p75 (bottom quartile)
+   - p90 (bottom 10%)
+   - mean
+   - std_dev
+5. Require minimum sample_size = 5 (privacy protection)
+6. Store as benchmark record
+```
+
+**3. Generate Insights**
+```
+For user's org:
+1. Get their metric value
+2. Get benchmark for their peer group
+3. Calculate percentile rank
+4. Call AI insight_generate:
+   Input: {
+     your_value: 0.025,
+     peer_median: 0.028,
+     peer_p25: 0.020,
+     peer_p90: 0.045,
+     metric: "scope_1_intensity"
+   }
+   Output: {
+     summary: "Your emissions intensity is 11% better than the median...",
+     gap_to_top: "Top performers achieve 40% lower intensity than you",
+     recommendations: [
+       "Renewable energy adoption",
+       "Operational efficiency programs"
+     ]
+   }
+```
+
+**Benchmark Metrics to Track:**
+- Emissions intensity (per revenue, per employee, per production unit)
+- Water intensity
+- Waste diversion rate (% recycled)
+- Energy efficiency
+- Employee turnover rate
+- Women in leadership %
+- Training hours per employee
+- Injury rate (LTIFR)
+- Board independence %
+
+**API Endpoints:**
+- GET /api/benchmarks/peer-groups (for org)
+- GET /api/benchmarks/:peer_group_id
+- GET /api/benchmarks/:peer_group_id/:metric
+- GET /api/benchmarks/compare (body: {metric, your_value}, returns: position vs peers)
+- POST /api/benchmarks/insights (AI-generated comparison)
+
+**UI Components:**
+- BenchmarkDashboard (overview of position vs peers)
+- PeerGroupCard (show criteria and member count)
+- PercentileChart (visual showing where you rank)
+- GapAnalysis (table comparing your metrics to peer stats)
+- ImprovementRecommendations (AI suggestions)
+
+**Business Rules:**
+- Minimum 5 orgs in peer group to show benchmarks (privacy)
+- Cannot identify individual orgs (only aggregates)
+- Benchmarks update quarterly
+- Only show benchmarks for metrics where org has data
+- Opt-out available (org data not included in benchmarks)
+
+**Network Effect:**
+This is a moat - more customers → better benchmarks → more valuable product
+
+---
+
+### MODULE 10: Credits & Usage System
+
+**Purpose:** Meter AI/compute usage, enforce tier limits, enable pay-as-you-go
+
+**Core Services:**
+- `CreditService` - Manage credit balance
+- `UsageTracker` - Log consumption
+- `EntitlementService` - Enforce limits
+- `BillingService` - Generate invoices
+
+**Key Flows:**
+
+**1. Credit Consumption**
+```
+Before any AI/compute operation:
+1. Check org credit balance
+2. Check operation cost (from credit_costs config)
+3. If balance < cost: Return error "Insufficient credits"
+4. If balance >= cost:
+   a. Deduct credits (create transaction with type=Consumption)
+   b. Update credit_balance
+   c. Create usage_log entry
+   d. Proceed with operation
+
+Example:
+- User uploads 50-page PDF for extraction
+- System checks: extraction_cost = 20 credits (base) + 30 credits (complexity)
+- Current balance: 500 credits
+- Deduct 50 credits → new balance: 450 credits
+- Proceed with extraction
+- Log: {resource: "AI_Extraction", credits_consumed: 50, metadata: {file_id, pages: 50, model: "groq"}}
+```
+
+**2. Credit Purchase**
+```
+User buys credits:
+- 1,000 credits = $100 (pay-as-you-go)
+- 5,000 credits = $450 (10% bulk discount)
+- 10,000 credits = $800 (20% bulk discount)
+
+Process:
+1. Stripe payment
+2. Create transaction (type=Purchase, amount=1000)
+3. Update credit_balance.balance += 1000
+4. Update credit_balance.purchased_total += 1000
+5. Send receipt email
+```
+
+**3. Tier Limits Enforcement**
+```
+Before allowing operation, check entitlements:
+
+Core tier limits:
+- reports_per_year: 1
+- entities: 1
+- users: 3
+- data_points: 500
+- ai_queries: 100
+- storage_gb: 5
+
+Professional tier limits:
+- reports_per_year: 4
+- entities: 5
+- users: 10
+- data_points: 2000
+- ai_queries: 500
+- storage_gb: 20
+
+Enterprise tier limits:
+- Unlimited everything
+
+Check:
+1. Query current usage (count reports this year, count users, etc.)
+2. If usage >= limit: Return error "Upgrade to continue"
+3. If usage < limit: Allow operation
+
+Soft limits (with notification):
+- At 80% of limit: Email warning
+- At 100%: Hard block
+```
+
+**4. Usage Analytics**
+```
+Dashboard for admins:
+- Credits consumed this month (by resource type)
+- Most expensive operations
+- User-level breakdown (who's using most AI)
+- Burn rate projection ("At current rate, credits will run out in 23 days")
+- Cost per report generated
+- ROI metrics
+```
+
+**Credit Pricing (suggested):**
+```json
+{
+  "ai_extraction": {
+    "base": 10,
+    "per_page": 0.5,
+    "max": 100
+  },
+  "ai_report_generation": {
+    "per_section": 20
+  },
+  "ai_narrative": {
+    "per_1000_words": 30
+  },
+  "ai_translation_arabic": {
+    "per_1000_words": 50
+  },
+  "ai_gap_analysis": 30,
+  "ai_materiality_assessment": 50,
+  "calculation": {
+    "simple": 2,
+    "complex": 10
+  },
+  "report_export": {
+    "pdf": 10,
+    "word": 10,
+    "excel": 5
+  },
+  "assurance_pack": 200,
+  "benchmark_comparison": 20
+}
+```
+
+**API Endpoints:**
+- GET /api/credits/balance
+- POST /api/credits/purchase (Stripe integration)
+- GET /api/credits/transactions (ledger)
+- GET /api/credits/usage (analytics)
+- GET /api/entitlements/limits
+- GET /api/entitlements/usage (current usage vs limits)
+
+**UI Components:**
+- CreditBalanceWidget (top nav showing balance)
+- CreditPurchaseModal (buy more credits)
+- UsageChart (line chart of consumption over time)
+- EntitlementTable (show limits and current usage with progress bars)
+- UpgradeCTA (prompt to upgrade tier)
+
+**Business Rules:**
+- Credits never expire
+- Unused credits roll over
+- Refunds pro-rated (unused credits)
+- Enterprise tier: custom credit allocation
+- Can set credit budgets per team
+- Low balance alerts (< 100 credits)
+
+---
+
+## 🎨 UI/UX SPECIFICATIONS
+
+### Design System
+Follow these principles across all components:
+
+**Colors:**
+- Brand primary: Blue (#0EA5E9)
+- Success: Green (#10B981)
+- Warning: Yellow (#F59E0B)
+- Danger: Red (#EF4444)
+- Neutral: Gray scale
+
+**Typography:**
+- Headings: Cal Sans (display font)
+- Body: Inter (sans-serif)
+- Code: JetBrains Mono
+
+**Spacing:**
+- Use 4px base unit (4, 8, 12, 16, 24, 32, 48, 64, 96)
+- Consistent padding/margins
+
+**Components:**
+Use shadcn/ui components (already installed):
+- Button, Card, Dialog, Dropdown, Form, Input, Select, Table, Tabs, Toast, Tooltip, etc.
+- Customize with brand colors
+
+**Responsive:**
+- Mobile-first design
+- Breakpoints: sm (640px), md (768px), lg (1024px), xl (1280px), 2xl (1536px)
+- All dashboards must work on tablets
+
+**Accessibility:**
+- WCAG 2.1 Level AA compliance
+- Keyboard navigation
+- Screen reader support
+- Color contrast ratios
+
+### Key User Journeys
+
+**Journey 1: First-Time Setup (Onboarding)**
+```
+1. Sign up → Welcome screen
+2. Tell us about your company (industry, country, size, listed?)
+3. System suggests frameworks → User confirms
+4. Add team members (invite emails with roles)
+5. Set up first entity (if multi-entity, can add more later)
+6. Upload first data file OR enter manually
+7. See compliance dashboard (shows gaps)
+8. Guided tour of platform (tooltips)
+```
+
+**Journey 2: Annual Report Creation**
+```
+1. Dashboard shows: "Your FY2024 report is due March 31"
+2. Click "Start Report"
+3. Framework auto-selected (ISSB + Tadawul ESG)
+4. Compliance check: 78% ready, 12 gaps
+5. Click "Fix Gaps" → Priority list with assign actions
+6. Upload missing files, AI extracts data
+7. Review extracted data, verify
+8. Run calculations (emissions, intensity, etc.)
+9. Review materiality assessment (or create new one)
+10. Click "Generate Report" → AI writes narrative
+11. Review sections, edit as needed
+12. Add charts/tables
+13. Send for approval (CFO → CEO)
+14. Approved → Auto-generate assurance pack
+15. Export as PDF → Submit to regulator
+16. Done!
+```
+
+**Journey 3: Supplier Data Collection (Scope 3)**
+```
+1. Sustainability Manager creates supplier invitation
+2. Select category: Purchased Goods (Category 1)
+3. Enter supplier emails
+4. System sends email with form link
+5. Supplier fills form (emissions, spend, product data)
+6. Uploads invoices as evidence
+7. Submits
+8. Buyer reviews submission
+9. Approves → Data normalized into buyer's data_points
+10. Now available for Scope 3 calculations
+```
+
+### Page Specifications
+
+**Dashboard (Home Page)**
+```
+Layout:
+┌─────────────────────────────────────────────┐
+│ Top Nav: Logo, Org Name, Credits, User Menu│
+├─────────────────────────────────────────────┤
+│ Sidebar: Dashboard, Data, Reports, Settings│
+├─────────────────────────────────────────────┤
+│ Hero: "Welcome back, Sarah"                │
+│ - Reporting period: FY2024                  │
+│ - Next deadline: March 31 (47 days)         │
+│ - Overall readiness: 78%                    │
+├─────────────────────────────────────────────┤
+│ Cards Grid (2x2):                          │
+│ ┌─────────────┬─────────────┐            │
+│ │ Compliance  │ Data Quality│            │
+│ │ 78% Ready   │ 92% Valid   │            │
+│ │ 12 Gaps     │ 3 Warnings  │            │
+│ └─────────────┴─────────────┘            │
+│ ┌─────────────┬─────────────┐            │
+│ │ Reports     │ Credits     │            │
+│ │ 1 Draft     │ 450 Balance │            │
+│ │ 0 Published │ 23 days left│            │
+│ └─────────────┴─────────────┘            │
+├─────────────────────────────────────────────┤
+│ Recent Activity Feed                        │
+│ - Sarah verified 12 data points            │
+│ - AI extracted data from Utility Bills.pdf │
+│ - CFO approved Q4 report                   │
+└─────────────────────────────────────────────┘
+```
+
+**Data Collection Page**
+```
+Tabs: Upload Files | Enter Manually | API Integrations
+
+Upload Files Tab:
+- Drag-drop zone (large, centered)
+- Recent uploads table (filename, size, status, actions)
+- Filters: Entity, Date range, Classification
+- Bulk actions: Extract all, Verify selected
+
+Extracted Data Modal:
+- Split view: File preview (left) | Extracted data (right)
+- Each data point: Metric, Value, Unit, Period, Confidence bar
+- Actions: Accept, Edit, Reject
+- Evidence linking: Highlight in PDF where value was found
+```
+
+**Compliance Dashboard**
+```
+Top Section:
+- Framework tabs (ISSB, GRI, Tadawul)
+- Overall progress ring chart (center, large)
+- Mandatory: 85% | Voluntary: 45%
+
+Requirements List (expandable tree):
+- ▶ Governance
+  - ▶ ISSB S1: General Requirements
+    - ✓ S1.1 Organizational Overview (Complete)
+    - ⚠ S1.14 Climate Risks (In Progress)
+    - ✗ S1.22 Comparative Info (Not Started)
+- Each requirement shows:
+  - Title
+  - Status badge
+  - Progress bar (data + evidence)
+  - Assigned user avatar
+  - Due date
+
+Gap Panel (right sidebar):
+- Priority gaps list
+- Each gap:
+  - Icon (blocker/warning)
+  - Description
+  - "Fix Now" button → opens relevant form
+```
+
+**Report Editor**
+```
+Left Sidebar: Sections tree
+- Click section → loads in center
+
+Center: Rich text editor
+- WYSIWYG editing
+- Toolbar: Bold, Italic, List, Link, Image, Table
+- AI assistant button: "Improve this section"
+- Data insert: Insert {{metric}} → auto-populates from data_points
+- Citations: Footnote numbers clickable → shows source
+
+Right Sidebar: Section details
+- Requirement mapping
+- Data sources used (list of data_point_ids)
+- Comments thread
+- Status: Draft/Approved/Locked
+
+Bottom Actions:
+- Save Draft
+- Preview PDF
+- Send for Review
+- Back | Next section
+```
+
+**Settings Page**
+```
+Tabs: Organization, Team, Billing, Integrations
+
+Organization Tab:
+- Basic info (name, industry, country, size)
+- Fiscal year settings
+- Data residency (dropdown: KSA/UAE/EU)
+- Feature flags (toggle switches)
+- Danger zone: Delete organization
+
+Team Tab:
+- Users table (name, email, role, last active)
+- Invite user button
+- Bulk actions: Change role, Remove
+
+Billing Tab:
+- Current tier badge (Core/Professional/Enterprise)
+- Usage vs limits (progress bars)
+- Credit balance + purchase button
+- Usage analytics (charts)
+- Upgrade CTA
+
+Integrations Tab:
+- Available integrations (ERP, HRIS, etc.)
+- Each shows: Logo, Description, Connect button
+- Connected integrations show: Status, Last sync, Settings
+```
+
+---
+
+## 🔌 API SPECIFICATIONS
+
+### REST API Structure
+
+**Base URL:** `/api/v1/`
+
+**Authentication:** JWT in Authorization header
+```
+Authorization: Bearer {jwt_token}
+```
+
+**Standard Response Format:**
+```json
+{
+  "success": true,
+  "data": {...},
+  "error": null,
+  "meta": {
+    "timestamp": "2024-01-15T10:30:00Z",
+    "request_id": "uuid"
+  }
+}
+```
+
+**Error Response:**
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "INSUFFICIENT_CREDITS",
+    "message": "Not enough credits to perform this operation",
+    "details": {
+      "required": 50,
+      "available": 20
+    }
+  }
+}
+```
+
+### API Endpoints Summary (89 endpoints)
+
+**Auth & Users (8 endpoints)**
+- POST /auth/signup
+- POST /auth/signin
+- POST /auth/signout
+- GET /auth/session
+- GET /users
+- POST /users/invite
+- PUT /users/:id
+- DELETE /users/:id
+
+**Organizations (6 endpoints)**
+- GET /organizations/current
+- PUT /organizations/current
+- GET /entities
+- POST /entities
+- PUT /entities/:id
+- DELETE /entities/:id
+
+**Frameworks (12 endpoints)**
+- GET /frameworks
+- GET /frameworks/:id
+- POST /frameworks/applicable
+- GET /frameworks/:id/requirements
+- GET /frameworks/:id/compliance-status
+- POST /frameworks/ingest (admin: upload PDF)
+- GET /requirements/:id
+- GET /mappings
+- POST /mappings/analyze
+- GET /jurisdictions
+- GET /jurisdictions/:country_code
+- PUT /jurisdictions/:country_code (admin)
+
+**Data Collection (14 endpoints)**
+- POST /data/upload
+- GET /data/files
+- GET /data/files/:id
+- POST /data/files/:id/extract
+- DELETE /data/files/:id
+- POST /data/points
+- GET /data/points
+- GET /data/points/:id
+- PUT /data/points/:id
+- DELETE /data/points/:id
+- POST /data/points/:id/verify
+- POST /data/validate
+- POST /data/bulk-import
+- GET /data/export
+
+**Calculations (10 endpoints)**
+- POST /calculations/compute
+- GET /calculations
+- GET /calculations/:id
+- DELETE /calculations/:id
+- POST /calculations/recalculate
+- GET /calculations/methods
+- POST /calculations/methods (admin)
+- GET /calculations/factors
+- POST /calculations/factors (admin)
+- POST /calculations/aggregate
+
+**Materiality (8 endpoints)**
+- POST /materiality/assessments
+- GET /materiality/assessments
+- GET /materiality/assessments/:id
+- PUT /materiality/assessments/:id
+- POST /materiality/assessments/:id/approve
+- POST /materiality/topics/suggest
+- PUT /materiality/topics/:id
+- GET /materiality/matrix/:assessment_id
+
+**Compliance (7 endpoints)**
+- GET /compliance/status
+- GET /compliance/:framework_id
+- GET /compliance/gaps
+- POST /compliance/gaps/:id/resolve
+- GET /compliance/deadlines
+- PUT /compliance/requirements/:id
+- POST /compliance/refresh
+
+**Reports (12 endpoints)**
+- POST /reports/generate
+- GET /reports
+- GET /reports/:id
+- PUT /reports/:id
+- DELETE /reports/:id
+- PUT /reports/:id/sections/:section_id
+- POST /reports/:id/approve
+- POST /reports/:id/publish
+- POST /reports/:id/export
+- GET /reports/:id/versions
+- GET /reports/:id/comments
+- POST /reports/:id/comments
+
+**Assurance (5 endpoints)**
+- POST /assurance/generate
+- GET /assurance/:pack_id
+- GET /assurance/:pack_id/download
+- POST /assurance/:pack_id/share
+- GET /assurance/:pack_id/verify
+
+**Benchmarks (6 endpoints)**
+- GET /benchmarks/peer-groups
+- GET /benchmarks/:peer_group_id
+- GET /benchmarks/:peer_group_id/:metric
+- POST /benchmarks/compare
+- POST /benchmarks/insights
+- PUT /benchmarks/settings
+
+**Credits & Usage (6 endpoints)**
+- GET /credits/balance
+- POST /credits/purchase
+- GET /credits/transactions
+- GET /credits/usage
+- GET /entitlements/limits
+- GET /entitlements/usage
+
+**Supplier Portal (5 endpoints)**
+- POST /suppliers/invite
+- GET /suppliers/invitations
+- GET /suppliers/invitations/:id
+- POST /suppliers/submit
+- POST /suppliers/submissions/:id/approve
+
+**Admin (10 endpoints)** (superuser only)
+- GET /admin/organizations
+- GET /admin/usage-analytics
+- POST /admin/features/:org_id
+- GET /admin/audit-log
+- POST /admin/impersonate/:user_id
+- GET /admin/system-health
+- POST /admin/migrations/run
+- GET /admin/jobs
+- POST /admin/jobs/:id/retry
+- GET /admin/metrics
+
+### Rate Limiting
+Implement per-tier rate limits:
+- **Core:** 100 requests/hour
+- **Professional:** 500 requests/hour
+- **Enterprise:** 5000 requests/hour
+
+Use Redis for rate limit tracking. Return header:
+```
+X-RateLimit-Limit: 500
+X-RateLimit-Remaining: 487
+X-RateLimit-Reset: 1640000000
+```
+
+### Webhook System
+Allow orgs to subscribe to events via webhooks:
+```
+POST {customer_webhook_url}
+{
+  "event": "report.published",
+  "org_id": "uuid",
+  "data": {...},
+  "timestamp": "2024-01-15T10:30:00Z",
+  "signature": "sha256_hmac"
+}
+```
+
+Verify signature using webhook secret.
+
+Events to support:
+- report.published
+- deadline.approaching (30 days before)
+- gap.critical (blocker gap identified)
+- data.verified (data point verified)
+- calculation.completed
+- credits.low (< 100 remaining)
+
+---
+
+## 🧪 TESTING STRATEGY
+
+### Test Pyramid
+```
+         /\
+        /E2E\      (10% - Critical user journeys)
+       /──────\
+      /  API  \    (30% - Endpoint integration tests)
+     /─────────\
+    /   Unit   \   (60% - Function/service tests)
+   /────────────\
+```
+
+### Unit Tests (must write for)
+Every service function:
+- `AuthService.checkPermission()` - Test all role combinations
+- `ApplicabilityEngine.determine()` - Test all industry/country combos
+- `CalculationService.compute()` - Test all calculation methods
+- `ValidationService.validate()` - Test all validation rules
+- `AIRouter.execute()` - Mock AI responses, test retry logic
+
+**Coverage target:** >80% for services
+
+### API Tests (must write for)
+Every endpoint:
+- Happy path (valid inputs → success response)
+- Auth errors (no token, invalid token, wrong permissions)
+- Validation errors (missing fields, invalid formats)
+- Business logic errors (insufficient credits, missing data)
+- Rate limiting (exceed tier limit)
+
+Use Vitest + Supertest
+
+### E2E Tests (must write for)
+Critical user journeys:
+1. Signup → Onboarding → Upload file → Verify data → Generate report → Export PDF
+2. Compliance check → Fix gaps → Approve report
+3. Supplier invite → Supplier submit → Buyer approve
+
+Use Playwright
+
+### Test Data
+Create seed script to populate:
+- 3 organizations (Core, Professional, Enterprise tier)
+- 10 users across orgs with different roles
+- 5 frameworks (ISSB, GRI, TCFD, Tadawul, SASB)
+- 100 framework requirements
+- 50 crosswalk mappings
+- 20 emission factors
+- 10 calculation methods
+
+### Performance Tests
+Benchmark critical operations:
+- File upload + extraction: <2 minutes for 100-page PDF
+- Calculation: <5 seconds for Scope 1+2+3
+- Report generation: <10 minutes for full ISSB report
+- API response time: p95 < 200ms for GET endpoints
+
+Use k6 or Artillery
+
+---
+
+## 🚀 DEPLOYMENT & OPERATIONS
+
+### Infrastructure
+- **Hosting:** Vercel (Next.js)
+- **Database:** Supabase (managed PostgreSQL)
+- **Storage:** Supabase Storage (S3-compatible)
+- **Cache:** Upstash Redis (Vercel integration)
+- **AI APIs:** Groq, Anthropic, OpenAI (direct)
+- **Monitoring:** Vercel Analytics, Sentry (errors)
+
+### Environment Configuration
+Three environments:
+1. **Development:** Local (supabase local dev)
+2. **Staging:** Vercel preview (supabase staging project)
+3. **Production:** Vercel production (supabase prod project)
+
+### CI/CD Pipeline
+```
+On push to main:
+1. Run linter (ESLint)
+2. Run type check (TypeScript)
+3. Run unit tests (Vitest)
+4. Run API tests
+5. Build Next.js app
+6. Deploy to Vercel staging
+7. Run E2E tests against staging
+8. If all pass → Deploy to production
+9. Run smoke tests on production
+```
+
+Use GitHub Actions
+
+### Monitoring & Alerting
+**Metrics to track:**
+- API error rate (alert if >1%)
+- API response time (alert if p95 >500ms)
+- Database connection pool (alert if >80%)
+- Storage usage (alert at 80% of limit)
+- Credit consumption rate (alert on anomalies)
+- AI API failures (alert if >5%)
+
+**Logs:**
+- Structured JSON logs (use Pino or Winston)
+- Log levels: ERROR, WARN, INFO, DEBUG
+- Include: timestamp, level, message, context (org_id, user_id, trace_id)
+- Ship to Datadog or Logtail
+
+**Error Tracking:**
+- Sentry for JavaScript errors
+- Capture: error message, stack trace, user context, breadcrumbs
+- Alert on new error types or spike in frequency
+
+### Backup & Disaster Recovery
+**Database backups:**
+- Supabase automatic daily backups (retained 7 days)
+- Weekly full backup exported to S3 (retained 90 days)
+
+**Storage backups:**
+- Supabase Storage has versioning enabled
+- Critical files (reports, assurance packs) replicated to secondary region
+
+**Recovery procedures:**
+- RPO (Recovery Point Objective): 24 hours
+- RTO (Recovery Time Objective): 4 hours
+- Document runbook for restoring from backup
+
+---
+
+## ✅ SUCCESS CRITERIA & KPIs
+
+### Technical KPIs
+- ✅ **Uptime:** 99.9% (< 8.76 hours downtime/year)
+- ✅ **API Response Time:** p95 < 200ms
+- ✅ **Report Generation:** < 10 minutes
+- ✅ **Data Extraction Accuracy:** > 90% (vs human review)
+- ✅ **Test Coverage:** > 80% (services), > 70% (overall)
+- ✅ **Zero Critical Security Vulnerabilities**
+
+### Business KPIs
+- ✅ **Onboarding Time:** < 2 hours from signup to first report draft
+- ✅ **Report Completion Rate:** > 80% (of started reports get published)
+- ✅ **User Satisfaction:** NPS > 50
+- ✅ **Audit Acceptance Rate:** > 95% (auditors accept assurance pack without major findings)
+- ✅ **Customer Retention:** > 90% annual retention
+- ✅ **Feature Adoption:** > 60% of orgs use AI extraction, > 40% use benchmarking
+
+### Product Milestones
+**MVP (3 months):**
+- Core tier functional
+- ISSB S1/S2 + Tadawul ESG support
+- Manual data entry + basic AI extraction
+- Basic calculations (Scope 1/2)
+- Simple report generation (PDF export)
+- 10 design partner customers
+
+**V1 (6 months):**
+- Professional tier functional
+- Add GRI, TCFD frameworks
+- Full AI extraction pipeline
+- Complete calculations (Scope 1/2/3)
+- Assurance pack generation
+- 50+ paying customers
+- $500K ARR
+
+**V2 (12 months):**
+- Enterprise tier functional
+- Add 5+ frameworks (SASB, local regulations)
+- Benchmarking live
+- Supplier portal
+- White-label for partners
+- 200+ paying customers
+- $2.5M ARR
+- SOC 2 Type I certified
+
+---
+
+## 🎓 IMPLEMENTATION GUIDANCE FOR REPLIT AGENT
+
+### Build Order
+Build modules in this sequence (respects dependencies):
+
+1. **Foundation** (Week 1-2)
+   - Project setup (package.json, tsconfig, tailwind config)
+   - Database schema (all tables, RLS, indexes)
+   - Type generation (database.ts from Supabase)
+   - Shared utilities (lib/utils, lib/helpers)
+
+2. **Auth & Identity** (Week 2-3)
+   - Supabase Auth integration
+   - User service, permission service
+   - Auth middleware
+   - Login/signup UI
+
+3. **Data Collection** (Week 3-4)
+   - File upload service
+   - Data point CRUD
+   - Validation service
+   - Upload UI components
+
+4. **AI Router** (Week 4)
+   - Model router implementation
+   - Task definitions
+   - Schema validation
+   - Credit tracking integration
+
+5. **Calculation Engine** (Week 5-6)
+   - Calculation service
+   - Factor/method services
+   - All calculation methods
+   - Calculation UI
+
+6. **Framework Intelligence** (Week 6-7)
+   - Framework service
+   - Applicability engine
+   - Mapping service
+   - Compliance tracking
+
+7. **Materiality & Reports** (Week 7-9)
+   - Materiality assessment
+   - Report generation
+   - Template engine
+   - Report editor UI
+
+8. **Assurance & Benchmarks** (Week 9-10)
+   - Assurance pack generation
+   - Benchmarking engine
+   - Supplier portal (basic)
+
+9. **Credits & Admin** (Week 10-11)
+   - Credit system
+   - Usage tracking
+   - Admin dashboard
+   - Billing integration (Stripe)
+
+10. **Polish & Testing** (Week 11-12)
+    - E2E tests
+    - Performance optimization
+    - UI polish
+    - Documentation
+
+### Code Generation Instructions
+
+When generating code, follow these patterns:
+
+**Service Pattern:**
+```typescript
+// src/lib/modules/{module}/service.ts
+export class {Module}Service {
+  private supabase = supabaseAdmin
+  
+  async method(params): Promise<Result> {
+    // 1. Validate inputs
+    // 2. Check permissions
+    // 3. Execute business logic
+    // 4. Handle errors
+    // 5. Return result
+  }
+}
+
+export const {module}Service = new {Module}Service()
+```
+
+**API Route Pattern:**
+```typescript
+// src/app/api/{resource}/route.ts
+export async function GET(request: NextRequest) {
+  try {
+    const context = await getUserContext()
+    if (!context) return unauthorized()
+    
+    // Extract params from URL
+    // Call service
+    // Return formatted response
+  } catch (error) {
+    return handleError(error)
+  }
+}
+```
+
+**React Component Pattern:**
+```typescript
+// src/components/{module}/{component}.tsx
+'use client'
+
+export function ComponentName({ props }: Props) {
+  const [state, setState] = useState()
+  const query = useQuery({...}) // TanStack Query
+  
+  // Event handlers
+  // Side effects
+  
+  return (
+    <div>...</div>
+  )
+}
+```
+
+### File Naming Conventions
+- Services: `service.ts` (singular)
+- Types: `types.ts`
+- Utils: `utils.ts` or `helpers.ts`
+- API routes: `route.ts`
+- Components: `ComponentName.tsx` (PascalCase)
+- Hooks: `useSomething.ts`
+- Tests: `{filename}.test.ts`
+
+### Documentation Requirements
+Every service method must have JSDoc:
+```typescript
+/**
+ * Compute emissions for an entity and period
+ * @param entityId - Entity UUID
+ * @param metricName - Metric to calculate (e.g., 'scope_1_emissions')
+ * @param period - Reporting period
+ * @returns Calculation result with full provenance
+ * @throws InsufficientDataError if required data missing
+ */
+async compute(entityId: string, metricName: string, period: Period): Promise<Calculation>
+```
+
+### Common Pitfalls to Avoid
+1. **Don't hardcode org_id** - Always get from auth context
+2. **Don't skip RLS checks** - Every query must filter by org_id
+3. **Don't trust AI output** - Always validate with Zod schemas
+4. **Don't forget immutability** - Set immutable=true after approvals
+5. **Don't skip audit logs** - Log all write operations
+6. **Don't ignore versioning** - Store version/checksum for knowledge
+7. **Don't expose internal IDs** - Use UUIDs, not sequential integers
+8. **Don't forget rate limiting** - Check entitlements before operations
+9. **Don't mix concerns** - Keep services separate (no UI logic in services)
+10. **Don't skip error handling** - Every API route needs try/catch
+
+---
+
+## 📝 FINAL CHECKLIST
+
+Before marking the upgrade complete, verify:
+
+### Database
+- [ ] All 42 tables created
+- [ ] RLS policies enabled on all tables
+- [ ] Indexes created for performance
+- [ ] Triggers set up (audit_log, updated_at)
+- [ ] Seed data loaded (frameworks, factors, methods)
+
+### Services
+- [ ] 12 domain services implemented
+- [ ] AI router with 3 model integrations
+- [ ] All calculation methods implemented
+- [ ] Error handling in all services
+- [ ] Logging in all services
+
+### API
+- [ ] 89 endpoints implemented
+- [ ] Authentication middleware
+- [ ] Permission checks
+- [ ] Rate limiting
+- [ ] Error responses standardized
+- [ ] API documentation (OpenAPI/Swagger)
+
+### UI
+- [ ] All 50+ components built
+- [ ] Responsive design (mobile/tablet/desktop)
+- [ ] Loading states
+- [ ] Error states
+- [ ] Empty states
+- [ ] Accessibility (WCAG AA)
+- [ ] Dark mode support
+
+### Testing
+- [ ] Unit tests (>80% coverage)
+- [ ] API tests (all endpoints)
+- [ ] E2E tests (critical paths)
+- [ ] Performance tests run
+- [ ] Security audit passed
+
+### Deployment
+- [ ] Vercel deployment configured
+- [ ] Supabase prod project set up
+- [ ] Environment variables set
+- [ ] CI/CD pipeline working
+- [ ] Monitoring configured
+- [ ] Backups enabled
+
+### Documentation
+- [ ] README with setup instructions
+- [ ] API documentation
+- [ ] User guide (how to use the platform)
+- [ ] Admin guide (how to manage)
+- [ ] Runbooks (how to operate)
+
+---
+
+**This is the complete specification. Replit Agent has everything needed to build AFAQ V2.**
+
+**Estimated build time with AI: 60-80 focused hours**
+
+**Ready to start? Begin with Phase 1: Foundation (Database Schema)**
